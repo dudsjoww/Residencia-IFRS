@@ -3,6 +3,7 @@ import Layout from "./components/Layout.jsx";
 import ChamadoDetalhe from "./pages/ChamadoDetalhe.jsx";
 import ChamadoNovo from "./pages/ChamadoNovo.jsx";
 import ChamadosList from "./pages/ChamadosList.jsx";
+import Login from "./pages/Login.jsx";
 import MinhasTarefas from "./pages/MinhasTarefas.jsx";
 
 function NaoEncontrado() {
@@ -19,6 +20,7 @@ function NaoEncontrado() {
 export default function App() {
   return (
     <Routes>
+      <Route path="login" element={<Login />} />
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/chamados" replace />} />
         <Route path="chamados" element={<ChamadosList />} />

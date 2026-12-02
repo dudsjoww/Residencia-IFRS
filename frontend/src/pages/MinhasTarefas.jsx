@@ -20,23 +20,30 @@ function abaDaTarefa(t) {
 }
 
 export default function MinhasTarefas() {
-  const { usuarioAtual, nomeLocal } = useApp();
+  const { recursos, usuarioAtual } = useApp();
   const [aba, setAba] = useState("pendente");
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
   const tarefas = useAsync(
-    () => (usuarioAtual ? api.listTarefas({ responsavel_id: usuarioAtual.id }) : Promise.resolve([])),
+    () => (recursos.tarefas && usuarioAtual ? api.listTarefas({ responsavel_id: usuarioAtual.id }) : Promise.resolve([])),
     [usuarioAtual?.id],
   );
-  const chamados = useAsync(() => api.listChamados({}), []);
+  const chamados = useAsync(() => (recursos.tarefas ? api.listChamados() : Promise.resolve([])), []);
+
+  if (!recursos.tarefas) {
+    return (
+      <section>
+        <h1>Minhas tarefas</h1>
+        <p className="aviso">As tarefas ainda não estão disponíveis na API. Por enquanto, elas funcionam só no modo demonstração.</p>
+      </section>
+    );
+  }
 
   const chamadoPorId = Object.fromEntries((chamados.dados ?? []).map((c) => [c.id, c]));
   const minhas = tarefas.dados ?? [];
   const contagem = Object.fromEntries(ABAS.map((a) => [a.id, minhas.filter((t) => abaDaTarefa(t) === a.id).length]));
-  const visiveis = minhas
-    .filter((t) => abaDaTarefa(t) === aba)
-    .sort((a, b) => a.prazo.localeCompare(b.prazo));
+  const visiveis = minhas.filter((t) => abaDaTarefa(t) === aba).sort((a, b) => a.prazo.localeCompare(b.prazo));
 
   async function mudar(tarefa, status) {
     setErroAcao(null);
@@ -92,7 +99,7 @@ export default function MinhasTarefas() {
                 <strong>{t.descricao}</strong>
                 <span className="dica">
                   <Link to={`/chamados/${t.chamado_id}`}>Chamado #{t.chamado_id}</Link>
-                  {ch ? ` · ${nomeLocal(ch.local_id)}` : ""}
+                  {ch ? ` · ${ch.titulo}` : ""}
                 </span>
                 <span className={atrasada ? "prazo prazo--atrasado" : "prazo"}>Prazo: {formatarData(t.prazo)}</span>
               </div>

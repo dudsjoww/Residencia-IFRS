@@ -8,19 +8,23 @@ import { PRIORIDADES, STATUS_CHAMADO, formatarData } from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 export default function ChamadosList() {
-  const { locais, nomeLocal, nomeUsuario } = useApp();
-  const [filtros, setFiltros] = useState({ status: "", prioridade: "", local_id: "" });
+  const { categorias } = useApp();
+  const [filtros, setFiltros] = useState({ status: "", prioridade: "", categoria: "" });
   const [busca, setBusca] = useState("");
 
-  const { dados, carregando, erro, recarregar } = useAsync(
-    () => api.listChamados(filtros),
-    [filtros.status, filtros.prioridade, filtros.local_id],
-  );
+  const { dados, carregando, erro, recarregar } = useAsync(() => api.listChamados(), []);
 
+  // A API ainda não filtra no servidor: os filtros são aplicados aqui.
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    return (dados ?? []).filter((c) => c.descricao.toLowerCase().includes(termo));
-  }, [dados, busca]);
+    return (dados ?? []).filter(
+      (c) =>
+        (!filtros.status || c.status === filtros.status) &&
+        (!filtros.prioridade || c.prioridade === filtros.prioridade) &&
+        (!filtros.categoria || c.categoria_nome === filtros.categoria) &&
+        (!termo || `${c.titulo} ${c.descricao}`.toLowerCase().includes(termo)),
+    );
+  }, [dados, filtros, busca]);
 
   const mudar = (campo) => (e) => setFiltros((f) => ({ ...f, [campo]: e.target.value }));
 
@@ -57,26 +61,32 @@ export default function ChamadosList() {
           </select>
         </label>
         <label>
-          Local
-          <select value={filtros.local_id} onChange={mudar("local_id")}>
-            <option value="">Todos</option>
-            {locais.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.nome}
+          Categoria
+          <select value={filtros.categoria} onChange={mudar("categoria")}>
+            <option value="">Todas</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.nome}>
+                {c.nome}
               </option>
             ))}
           </select>
         </label>
         <label className="filtros__busca">
-          Buscar na descrição
-          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: lâmpada" />
+          Buscar
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Título ou descrição" />
         </label>
       </form>
 
       {carregando && <Carregando />}
       {erro && <Erro mensagem={erro} aoTentarDeNovo={recarregar} />}
 
-      {!carregando && !erro && lista.length === 0 && <Vazio>Nenhum chamado encontrado com esses filtros.</Vazio>}
+      {!carregando && !erro && lista.length === 0 && (
+        <Vazio>
+          {(dados ?? []).length === 0
+            ? "Nenhum chamado ainda. Clique em “+ Novo chamado” para abrir o primeiro."
+            : "Nenhum chamado encontrado com esses filtros."}
+        </Vazio>
+      )}
 
       {!carregando && !erro && lista.length > 0 && (
         <>
@@ -85,11 +95,11 @@ export default function ChamadosList() {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Descrição</th>
-                  <th>Local</th>
+                  <th>Título</th>
+                  <th>Categoria</th>
                   <th>Prioridade</th>
                   <th>Status</th>
-                  <th>Responsável</th>
+                  <th>Solicitante</th>
                   <th>Aberto em</th>
                 </tr>
               </thead>
@@ -98,17 +108,17 @@ export default function ChamadosList() {
                   <tr key={c.id}>
                     <td className="num">{c.id}</td>
                     <td>
-                      <Link to={`/chamados/${c.id}`}>{c.descricao}</Link>
+                      <Link to={`/chamados/${c.id}`}>{c.titulo}</Link>
                     </td>
-                    <td>{nomeLocal(c.local_id)}</td>
+                    <td>{c.categoria_nome}</td>
                     <td>
                       <Prioridade valor={c.prioridade} />
                     </td>
                     <td>
                       <StatusChamado status={c.status} />
                     </td>
-                    <td>{c.responsavel_id ? nomeUsuario(c.responsavel_id) : "—"}</td>
-                    <td>{formatarData(c.data_abertura)}</td>
+                    <td>{c.usuario_nome}</td>
+                    <td>{formatarData(c.data_criacao)}</td>
                   </tr>
                 ))}
               </tbody>

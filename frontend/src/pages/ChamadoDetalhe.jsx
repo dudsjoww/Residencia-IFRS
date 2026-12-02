@@ -1,25 +1,28 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api } from "../api/index.js";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, modoDemonstracao } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
 import { Atrasada, Prioridade, StatusChamado, StatusTarefa } from "../components/Badge.jsx";
 import { Carregando, Erro, Vazio } from "../components/Feedback.jsx";
-import { formatarData, tarefaAtrasada } from "../constants.js";
+import { PROXIMOS_STATUS, TIPO_USUARIO, formatarData, podeAtender, tarefaAtrasada } from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 export default function ChamadoDetalhe() {
   const { id } = useParams();
-  const { nomeLocal, nomeUsuario, usuarioAtual, tecnicos } = useApp();
+  const navigate = useNavigate();
+  const { recursos, nomeCategoria, nomeUsuario, usuarioAtual, tecnicos } = useApp();
 
   const chamado = useAsync(() => api.getChamado(id), [id]);
-  const tarefas = useAsync(() => api.listTarefasDoChamado(id), [id]);
+  const comentarios = useAsync(() => api.listComentarios(id), [id]);
+  const tarefas = useAsync(() => (recursos.tarefas ? api.listTarefasDoChamado(id) : Promise.resolve([])), [id]);
 
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  const [novoComentario, setNovoComentario] = useState("");
   const [novaTarefa, setNovaTarefa] = useState({ descricao: "", prazo: "", responsavel_id: "" });
 
   // Roda uma ação, mostra o erro da API (se houver) e recarrega os dados.
-  async function executar(acao) {
+  async function executar(acao, { recarregar = true } = {}) {
     setErroAcao(null);
     setOcupado(true);
     try {
@@ -28,8 +31,11 @@ export default function ChamadoDetalhe() {
       setErroAcao(e.message);
     } finally {
       setOcupado(false);
-      chamado.recarregar();
-      tarefas.recarregar();
+      if (recarregar) {
+        chamado.recarregar();
+        comentarios.recarregar();
+        tarefas.recarregar();
+      }
     }
   }
 
@@ -37,20 +43,34 @@ export default function ChamadoDetalhe() {
   if (chamado.erro) return <Erro mensagem={chamado.erro} aoTentarDeNovo={chamado.recarregar} />;
 
   const c = chamado.dados;
-  const lista = tarefas.dados ?? [];
-  const ativo = c.status === "aberto" || c.status === "em_atendimento";
-  const souTecnico = usuarioAtual?.tipo === "tecnico";
-  const pendentes = lista.filter((t) => t.status !== "concluida").length;
+  const listaComentarios = comentarios.dados ?? [];
+  const listaTarefas = tarefas.dados ?? [];
+  const atende = podeAtender(usuarioAtual);
+  const pendentes = listaTarefas.filter((t) => t.status !== "concluida").length;
+  const proximos = PROXIMOS_STATUS[c.status] ?? [];
+  const aceitaTarefas = recursos.tarefas && (c.status === "aberto" || c.status === "em_andamento");
 
-  const assumir = () =>
-    executar(() => api.updateChamado(c.id, { status: "em_atendimento", responsavel_id: usuarioAtual.id }));
-  const concluir = () => executar(() => api.updateChamado(c.id, { status: "concluido" }));
-  const cancelar = () => {
-    if (window.confirm("Cancelar este chamado? Essa ação não pode ser desfeita.")) {
-      executar(() => api.cancelChamado(c.id));
-    }
+  const mudarStatus = (para) => executar(() => api.updateChamado(c.id, { status: para, tecnico_id: usuarioAtual.id }));
+
+  const excluir = () => {
+    if (!window.confirm("Excluir este chamado? Essa ação não pode ser desfeita.")) return;
+    executar(
+      async () => {
+        await api.deleteChamado(c.id);
+        navigate("/chamados", { replace: true });
+      },
+      { recarregar: false },
+    );
   };
-  const mudarTarefa = (tarefa, status) => executar(() => api.updateTarefa(tarefa.id, { status }));
+
+  const comentar = (e) => {
+    e.preventDefault();
+    if (!novoComentario.trim()) return;
+    executar(async () => {
+      await api.createComentario(c.id, { usuario_id: usuarioAtual.id, mensagem: novoComentario.trim() });
+      setNovoComentario("");
+    });
+  };
 
   const criarTarefa = (e) => {
     e.preventDefault();
@@ -58,7 +78,7 @@ export default function ChamadoDetalhe() {
       await api.createTarefa(c.id, {
         descricao: novaTarefa.descricao,
         prazo: novaTarefa.prazo,
-        responsavel_id: novaTarefa.responsavel_id ? Number(novaTarefa.responsavel_id) : c.responsavel_id,
+        responsavel_id: novaTarefa.responsavel_id ? Number(novaTarefa.responsavel_id) : c.tecnico_id,
       });
       setNovaTarefa({ descricao: "", prazo: "", responsavel_id: "" });
     });
@@ -72,7 +92,7 @@ export default function ChamadoDetalhe() {
 
       <div className="cabecalho">
         <h1>
-          {c.descricao}
+          {c.titulo}
           <span className="titulo-selos">
             <StatusChamado status={c.status} />
             <Prioridade valor={c.prioridade} />
@@ -85,146 +105,170 @@ export default function ChamadoDetalhe() {
           <dl className="info">
             <dt>Número</dt>
             <dd>#{c.id}</dd>
-            <dt>Local</dt>
-            <dd>{nomeLocal(c.local_id)}</dd>
+            <dt>Categoria</dt>
+            <dd>{nomeCategoria(c.categoria_id)}</dd>
             <dt>Solicitante</dt>
-            <dd>{nomeUsuario(c.solicitante_id)}</dd>
-            <dt>Responsável</dt>
-            <dd>{c.responsavel_id ? nomeUsuario(c.responsavel_id) : "Ninguém assumiu ainda"}</dd>
+            <dd>{nomeUsuario(c.usuario_id)}</dd>
+            <dt>Técnico</dt>
+            <dd>{c.tecnico_id ? nomeUsuario(c.tecnico_id) : "Ninguém assumiu ainda"}</dd>
             <dt>Aberto em</dt>
-            <dd>{formatarData(c.data_abertura)}</dd>
+            <dd>{formatarData(c.data_criacao)}</dd>
           </dl>
+          <p className="descricao">{c.descricao}</p>
         </div>
 
         <div className="cartao">
           <h2>Ações</h2>
-          {!ativo && <p className="dica">Este chamado está {c.status === "concluido" ? "concluído" : "cancelado"} e não pode mais ser alterado.</p>}
+          {proximos.length === 0 && <p className="dica">Este chamado está fechado e não pode mais mudar de status.</p>}
 
-          {c.status === "aberto" && (
-            <>
-              <button type="button" className="btn btn--bloco" disabled={!souTecnico || ocupado} onClick={assumir}>
-                Assumir chamado
-              </button>
-              {!souTecnico && <p className="dica">Escolha um técnico no seletor do topo para assumir o chamado.</p>}
-            </>
-          )}
-
-          {c.status === "em_atendimento" && (
-            <>
+          {proximos.map((p) => {
+            const travadoPorTarefas = p.para === "resolvido" && pendentes > 0;
+            return (
               <button
+                key={p.para}
                 type="button"
-                className="btn btn--primario btn--bloco"
-                disabled={pendentes > 0 || ocupado}
-                onClick={concluir}
+                className={`btn btn--bloco ${p.primario ? "btn--primario" : ""}`}
+                disabled={!atende || ocupado || travadoPorTarefas}
+                onClick={() => mudarStatus(p.para)}
               >
-                Concluir chamado
+                {p.rotulo}
               </button>
-              {pendentes > 0 && (
-                <p className="dica">
-                  {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para liberar.
-                </p>
-              )}
-            </>
+            );
+          })}
+
+          {proximos.length > 0 && !atende && (
+            <p className="dica">
+              Só técnicos e administradores mudam o status.{" "}
+              {modoDemonstracao ? "Escolha um técnico no seletor do topo." : "Entre com uma conta de técnico."}
+            </p>
+          )}
+          {proximos.some((p) => p.para === "resolvido") && pendentes > 0 && (
+            <p className="dica">
+              {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para resolver o chamado.
+            </p>
           )}
 
-          {ativo && (
-            <button type="button" className="btn btn--perigo btn--bloco" disabled={ocupado} onClick={cancelar}>
-              Cancelar chamado
-            </button>
-          )}
+          {atende &&
+            (listaComentarios.length === 0 ? (
+              <button type="button" className="btn btn--perigo btn--bloco" disabled={ocupado} onClick={excluir}>
+                Excluir chamado
+              </button>
+            ) : (
+              <p className="dica">Chamados com comentários não podem ser excluídos.</p>
+            ))}
         </div>
       </div>
 
       {erroAcao && <Erro mensagem={erroAcao} />}
 
-      <h2 className="secao">Tarefas do chamado</h2>
-
-      {tarefas.carregando && !tarefas.dados && <Carregando />}
-      {tarefas.erro && <Erro mensagem={tarefas.erro} aoTentarDeNovo={tarefas.recarregar} />}
-      {tarefas.dados && lista.length === 0 && <Vazio>Nenhuma tarefa criada ainda.</Vazio>}
-
-      {lista.length > 0 && (
-        <div className="tabela-rolagem">
-          <table className="tabela">
-            <thead>
-              <tr>
-                <th>Descrição</th>
-                <th>Responsável</th>
-                <th>Prazo</th>
-                <th>Status</th>
-                <th>Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((t) => (
-                <tr key={t.id}>
-                  <td>{t.descricao}</td>
-                  <td>{t.responsavel_id ? nomeUsuario(t.responsavel_id) : "—"}</td>
-                  <td>{formatarData(t.prazo)}</td>
-                  <td>
-                    <StatusTarefa status={t.status} /> {tarefaAtrasada(t) && <Atrasada />}
-                  </td>
-                  <td>
-                    {t.status === "pendente" && (
-                      <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => mudarTarefa(t, "em_andamento")}>
-                        Iniciar
-                      </button>
-                    )}
-                    {t.status === "em_andamento" && (
-                      <button type="button" className="btn btn--pequeno btn--primario" disabled={ocupado} onClick={() => mudarTarefa(t, "concluida")}>
-                        Concluir
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <h2 className="secao">Comentários</h2>
+      {comentarios.carregando && !comentarios.dados && <Carregando />}
+      {comentarios.erro && <Erro mensagem={comentarios.erro} aoTentarDeNovo={comentarios.recarregar} />}
+      {comentarios.dados && listaComentarios.length === 0 && <Vazio>Nenhum comentário ainda.</Vazio>}
+      {listaComentarios.length > 0 && (
+        <ul className="comentarios">
+          {listaComentarios.map((m) => (
+            <li key={m.id} className="cartao comentario">
+              <span className="dica">
+                <b>{m.usuario_nome}</b>
+                {m.tipo_usuario ? ` (${TIPO_USUARIO[m.tipo_usuario] ?? m.tipo_usuario})` : ""} · {formatarData(m.data_criacao)}
+              </span>
+              <p>{m.mensagem}</p>
+            </li>
+          ))}
+        </ul>
       )}
+      <form className="formulario formulario--tarefa" onSubmit={comentar}>
+        <label>
+          Novo comentário
+          <textarea rows={3} maxLength={500} value={novoComentario} onChange={(e) => setNovoComentario(e.target.value)} placeholder="Escreva uma atualização ou pergunta…" />
+        </label>
+        <div className="acoes">
+          <button type="submit" className="btn btn--primario" disabled={ocupado || !novoComentario.trim()}>
+            Comentar
+          </button>
+        </div>
+      </form>
 
-      {ativo && (
-        <form className="formulario formulario--tarefa" onSubmit={criarTarefa}>
-          <h3>Nova tarefa</h3>
-          <div className="formulario__linha formulario__linha--tres">
-            <label>
-              Descrição *
-              <input
-                type="text"
-                value={novaTarefa.descricao}
-                onChange={(e) => setNovaTarefa((n) => ({ ...n, descricao: e.target.value }))}
-                placeholder="Ex.: Comprar material"
-              />
-            </label>
-            <label>
-              Prazo *
-              <input
-                type="date"
-                value={novaTarefa.prazo}
-                onChange={(e) => setNovaTarefa((n) => ({ ...n, prazo: e.target.value }))}
-              />
-            </label>
-            <label>
-              Responsável
-              <select
-                value={novaTarefa.responsavel_id}
-                onChange={(e) => setNovaTarefa((n) => ({ ...n, responsavel_id: e.target.value }))}
-              >
-                <option value="">{c.responsavel_id ? `Padrão: ${nomeUsuario(c.responsavel_id)}` : "Selecione…"}</option>
-                {tecnicos.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="acoes">
-            <button type="submit" className="btn btn--primario" disabled={ocupado}>
-              + Adicionar tarefa
-            </button>
-          </div>
-        </form>
+      {recursos.tarefas && (
+        <>
+          <h2 className="secao">Tarefas do chamado</h2>
+          {tarefas.carregando && !tarefas.dados && <Carregando />}
+          {tarefas.erro && <Erro mensagem={tarefas.erro} aoTentarDeNovo={tarefas.recarregar} />}
+          {tarefas.dados && listaTarefas.length === 0 && <Vazio>Nenhuma tarefa criada ainda.</Vazio>}
+
+          {listaTarefas.length > 0 && (
+            <div className="tabela-rolagem">
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Descrição</th>
+                    <th>Responsável</th>
+                    <th>Prazo</th>
+                    <th>Status</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listaTarefas.map((t) => (
+                    <tr key={t.id}>
+                      <td>{t.descricao}</td>
+                      <td>{t.responsavel_id ? nomeUsuario(t.responsavel_id) : "—"}</td>
+                      <td>{formatarData(t.prazo)}</td>
+                      <td>
+                        <StatusTarefa status={t.status} /> {tarefaAtrasada(t) && <Atrasada />}
+                      </td>
+                      <td>
+                        {t.status === "pendente" && (
+                          <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "em_andamento" }))}>
+                            Iniciar
+                          </button>
+                        )}
+                        {t.status === "em_andamento" && (
+                          <button type="button" className="btn btn--pequeno btn--primario" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "concluida" }))}>
+                            Concluir
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {aceitaTarefas && (
+            <form className="formulario formulario--tarefa" onSubmit={criarTarefa}>
+              <h3>Nova tarefa</h3>
+              <div className="formulario__linha formulario__linha--tres">
+                <label>
+                  Descrição *
+                  <input type="text" value={novaTarefa.descricao} onChange={(e) => setNovaTarefa((n) => ({ ...n, descricao: e.target.value }))} placeholder="Ex.: Comprar material" />
+                </label>
+                <label>
+                  Prazo *
+                  <input type="date" value={novaTarefa.prazo} onChange={(e) => setNovaTarefa((n) => ({ ...n, prazo: e.target.value }))} />
+                </label>
+                <label>
+                  Responsável
+                  <select value={novaTarefa.responsavel_id} onChange={(e) => setNovaTarefa((n) => ({ ...n, responsavel_id: e.target.value }))}>
+                    <option value="">{c.tecnico_id ? `Padrão: ${nomeUsuario(c.tecnico_id)}` : "Selecione…"}</option>
+                    {tecnicos.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nome}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="acoes">
+                <button type="submit" className="btn btn--primario" disabled={ocupado}>
+                  + Adicionar tarefa
+                </button>
+              </div>
+            </form>
+          )}
+        </>
       )}
     </section>
   );
