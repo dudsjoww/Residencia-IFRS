@@ -84,11 +84,23 @@ def tipo_obrigatorio(*tipos_permitidos):
     return decorador
 
 app = Flask(__name__)
+
+# Endereços do front que podem chamar a API, separados por vírgula.
+# Ex.: FRONTEND_URL=http://localhost:5173,https://chamados.vercel.app
+origens_permitidas = [
+    origem.strip()
+    for origem in os.getenv(
+        "FRONTEND_URL",
+        "http://localhost:5173,http://localhost:5500"
+    ).split(",")
+    if origem.strip()
+]
+
 CORS(
     app,
     resources={
         r"/api/*": {
-            "origins": os.getenv("FRONTEND_URL", "http://localhost:5500")
+            "origins": origens_permitidas
         }
     }
 )
@@ -258,55 +270,54 @@ def login():
             "erro": "Nao foi possivel realizar o login"
         }), 500
 
-if __name__ == "__main__":
-    @app.route("/api/tickets/<int:ticket_id>", methods=["PUT"])
-    @token_obrigatorio
-    def editar_chamado(ticket_id):
-        dados = request.get_json(silent=True) or {}
+@app.route("/api/tickets/<int:ticket_id>", methods=["PUT"])
+@token_obrigatorio
+def editar_chamado(ticket_id):
+    dados = request.get_json(silent=True) or {}
 
-        campos = [
-            "titulo",
-            "descricao",
-            "prioridade",
-            "status",
-            "categoria_id"
-        ]
+    campos = [
+        "titulo",
+        "descricao",
+        "prioridade",
+        "status",
+        "categoria_id"
+    ]
 
-        for campo in campos:
-            if campo not in dados:
-                return jsonify({
-                    "erro": f"Campo obrigatorio: {campo}"
-                }), 400
-
-        try:
-            resultado = atualizar_chamado(
-                ticket_id,
-                dados["titulo"],
-                dados["descricao"],
-                dados["prioridade"],
-                dados["status"],
-                int(dados["categoria_id"])
-            )
-
-            if not resultado:
-                return jsonify({
-                    "erro": "Chamado nao encontrado"
-                }), 404
-
+    for campo in campos:
+        if campo not in dados:
             return jsonify({
-                "mensagem": "Chamado atualizado com sucesso"
-            }), 200
-
-        except ValueError:
-            return jsonify({
-                "erro": "Categoria deve ser um numero inteiro"
+                "erro": f"Campo obrigatorio: {campo}"
             }), 400
 
-        except Exception:
-            app.logger.exception("Erro ao atualizar chamado")
+    try:
+        resultado = atualizar_chamado(
+            ticket_id,
+            dados["titulo"],
+            dados["descricao"],
+            dados["prioridade"],
+            dados["status"],
+            int(dados["categoria_id"])
+        )
+
+        if not resultado:
             return jsonify({
-                "erro": "Nao foi possivel atualizar o chamado"
-            }), 500
+                "erro": "Chamado nao encontrado"
+            }), 404
+
+        return jsonify({
+            "mensagem": "Chamado atualizado com sucesso"
+        }), 200
+
+    except ValueError:
+        return jsonify({
+            "erro": "Categoria deve ser um numero inteiro"
+        }), 400
+
+    except Exception:
+        app.logger.exception("Erro ao atualizar chamado")
+        return jsonify({
+            "erro": "Nao foi possivel atualizar o chamado"
+        }), 500
 
 
 @app.route("/api/tickets/<int:ticket_id>", methods=["DELETE"])
@@ -488,4 +499,6 @@ def cadastrar_usuario():
             "erro": "Nao foi possivel cadastrar usuario"
         }), 500
 
-app.run(debug=False)
+
+if __name__ == "__main__":
+    app.run(debug=False)
