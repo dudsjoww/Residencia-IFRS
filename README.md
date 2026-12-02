@@ -70,10 +70,93 @@ Todas começam com `/api`. Fora `/api/health` e `/api/login`, exigem o cabeçalh
 
 Previstas para a entrega final: rotas de **tarefas** e de **relatórios em SQL** (por exemplo, chamados por status).
 
-## Como executar localmente
+## Como rodar o projeto
 
-1. **API:** siga o passo a passo de [`API_TESTE/README.md`](API_TESTE/README.md). Ela fica em `http://localhost:5000`.
-2. **Front:**
+Há dois jeitos. O primeiro só precisa do Node e serve para ver as telas. O segundo liga tudo: banco, API e front.
+
+### Jeito 1: só o front, com dados simulados (2 minutos)
+
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
+
+```bash
+cd frontend
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Abra `http://localhost:5173`. Sem configurar nada, o front roda em **modo demonstração**: sem login, com chamados de exemplo, e o seletor **"Você é"** no topo troca entre solicitante, técnico e administrador.
+
+### Jeito 2: completo (banco + API + front)
+
+Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [PostgreSQL](https://www.postgresql.org/download/) instalados. Use **dois terminais**: um para a API e outro para o front.
+
+**Terminal 1: banco e API**
+
+1. Crie o banco vazio (vai pedir a senha do usuário `postgres` que você definiu ao instalar o PostgreSQL):
+
+   ```bash
+   createdb -U postgres chamados
+   ```
+
+2. Entre na pasta da API e crie o ambiente virtual:
+
+   ```bash
+   cd API_TESTE
+   ```
+
+   ```bash
+   python -m venv .venv
+   ```
+
+3. Ative o ambiente. No Windows (PowerShell ou CMD):
+
+   ```bash
+   .venv\Scripts\activate
+   ```
+
+   No Git Bash, Linux ou Mac, use `source .venv/Scripts/activate` ou `source .venv/bin/activate`.
+
+4. Instale as dependências:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+5. Copie `API_TESTE/.env.example` para `API_TESTE/.env` e preencha:
+   - `DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/chamados`
+   - `JWT_SECRET_KEY` com um texto longo e aleatório (gere com `python -c "import secrets; print(secrets.token_hex(32))"`)
+   - `FRONTEND_URL=http://localhost:5173`
+
+6. Crie as tabelas:
+
+   ```bash
+   psql -U postgres -d chamados -f estrutura_postgres.sql
+   ```
+
+7. Crie o primeiro usuário administrador (a senha é pedida no terminal):
+
+   ```bash
+   python criar_admin.py --nome "Administrador" --email admin@exemplo.com
+   ```
+
+8. Ligue a API:
+
+   ```bash
+   python app.py
+   ```
+
+   Confira em `http://localhost:5000/api/health`. Deixe este terminal aberto.
+
+**Terminal 2: front**
+
+1. Copie `frontend/.env.example` para `frontend/.env` e preencha `VITE_API_URL=http://localhost:5000`.
+2. Rode:
 
    ```bash
    cd frontend
@@ -87,7 +170,17 @@ Previstas para a entrega final: rotas de **tarefas** e de **relatórios em SQL**
    npm run dev
    ```
 
-   Abra `http://localhost:5173`. Sem configurar nada, o front roda em **modo demonstração** (dados simulados, sem login). Para usar a API, copie `frontend/.env.example` para `frontend/.env` e preencha `VITE_API_URL=http://localhost:5000`.
+3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use `POST /api/users` (veja [`API_TESTE/README.md`](API_TESTE/README.md)).
+
+**Se algo der errado:**
+
+| Problema | Causa provável |
+|---|---|
+| `createdb` ou `psql` "não é reconhecido" | A pasta `bin` do PostgreSQL não está no PATH. Use o caminho completo, por exemplo `"C:\Program Files\PostgreSQL\18\bin\psql.exe"` |
+| Login dá "Não foi possível falar com a API" | A API não está ligada no terminal 1, ou `VITE_API_URL` está errado. Depois de mudar o `.env` do front, pare e rode `npm run dev` de novo |
+| Login dá "Email ou senha incorretos" | O admin não foi criado (passo 7) ou a senha está errada |
+| Erro de CORS no console do navegador | `FRONTEND_URL` da API não tem `http://localhost:5173` |
+| `gunicorn` não funciona | Ele não roda no Windows. Localmente, use `python app.py`; o gunicorn é só para o deploy |
 
 ### Variáveis de ambiente
 
