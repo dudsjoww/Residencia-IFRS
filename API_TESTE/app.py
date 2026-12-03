@@ -258,10 +258,9 @@ def login():
             "erro": "Nao foi possivel realizar o login"
         }), 500
 
-if __name__ == "__main__":
-    @app.route("/api/tickets/<int:ticket_id>", methods=["PUT"])
-    @token_obrigatorio
-    def editar_chamado(ticket_id):
+@app.route("/api/tickets/<int:ticket_id>", methods=["PUT"])
+@token_obrigatorio
+def editar_chamado(ticket_id):
         dados = request.get_json(silent=True) or {}
 
         campos = [
@@ -488,4 +487,5 @@ def cadastrar_usuario():
             "erro": "Nao foi possivel cadastrar usuario"
         }), 500
 
-app.run(debug=False)
+if __name__ == "__main__":
+    app.run(debug=False)
