@@ -224,6 +224,24 @@ export const mockApi = {
     return esperar(banco.usuarios);
   },
 
+  // Mesmas regras da API: só administrador cadastra, e-mail único, tipo válido.
+  createUsuario(dados, solicitante) {
+    if (solicitante?.tipo !== "admin") return falhar("Voce nao tem permissao para esta operacao", 403);
+    for (const campo of ["nome", "email", "senha"]) {
+      if (!dados[campo]?.trim()) return falhar(`Campo obrigatorio: ${campo}`, 400);
+    }
+    const tipo = dados.tipo || "usuario";
+    if (!["usuario", "tecnico", "admin"].includes(tipo)) return falhar("Tipo de usuario invalido", 400);
+    const email = dados.email.trim().toLowerCase();
+    if (banco.usuarios.some((u) => u.email.toLowerCase() === email)) {
+      return falhar("Nao foi possivel cadastrar usuario", 500);
+    }
+    const novo = { id: Math.max(0, ...banco.usuarios.map((u) => u.id)) + 1, nome: dados.nome.trim(), email, tipo };
+    banco.usuarios.push(novo);
+    salvar();
+    return esperar({ mensagem: "Usuario cadastrado com sucesso", id: novo.id });
+  },
+
   // ---------- tarefas (só no modo demonstração, por enquanto) ----------
   listTarefasDoChamado(chamadoId) {
     return esperar(banco.tarefas.filter((t) => t.chamado_id === Number(chamadoId)));

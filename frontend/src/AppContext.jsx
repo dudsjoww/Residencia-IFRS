@@ -85,6 +85,11 @@ export function AppProvider({ children }) {
     carregar();
   }, [carregar]);
 
+  // Atualiza só a lista de usuários, sem esconder a tela atual (usado após cadastrar).
+  const atualizarUsuarios = useCallback(async () => {
+    setUsuarios(await api.listUsuarios());
+  }, []);
+
   const usuarioAtual = modoDemonstracao
     ? usuarios.find((u) => u.id === usuarioDemoId) ?? usuarios[0] ?? null
     : sessao?.usuario ?? null;
@@ -116,9 +121,10 @@ export function AppProvider({ children }) {
       carregando,
       erro,
       recarregar: carregar,
+      atualizarUsuarios,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [logado, categorias, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair],
+    [logado, categorias, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

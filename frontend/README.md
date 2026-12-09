@@ -34,8 +34,9 @@ Para usar a API real, copie `.env.example` para `.env` e preencha `VITE_API_URL`
 | `/chamados/novo` | Abrir um chamado (título, categoria, descrição e prioridade) |
 | `/chamados/:id` | Detalhe: mudar status, comentários, excluir e, no modo demonstração, tarefas |
 | `/tarefas` | Tarefas do técnico (só no modo demonstração, até a API ter tarefas) |
+| `/usuarios` | Cadastro de usuários e lista (**só administrador**; o link só aparece no menu para ele) |
 
-Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir) e excluem chamados. Chamados com comentários não podem ser excluídos.
+Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir) e excluem chamados. Chamados com comentários não podem ser excluídos. Só o administrador cria usuários: a tela `/usuarios` mostra "Acesso restrito" para os demais perfis e a API também recusa (403).
 
 ## Estrutura
 
@@ -46,7 +47,7 @@ src/
 │   ├── mock.js       # API simulada (modo demonstração)
 │   └── index.js      # escolhe qual das duas usar
 ├── components/       # Layout, selos de status e avisos
-├── pages/            # Login e as 4 telas
+├── pages/            # Login e as telas (chamados, tarefas e usuários)
 ├── AppContext.jsx    # sessão, categorias, usuários e usuário atual
 ├── constants.js      # status, prioridades, regras e datas
 └── hooks.js          # useAsync (carregamento de dados)
@@ -64,7 +65,7 @@ src/
 | DELETE | `/api/tickets/<id>` | Excluir |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários |
 | GET | `/api/categories` | Categorias |
-| GET | `/api/users` | Nomes dos usuários (só admin; para os outros, o front mostra "Usuário nº X") |
+| GET / POST | `/api/users` | Listar nomes e cadastrar usuário (só admin; para os outros, o front mostra "Usuário nº X") |
 
 Os erros da API (`{ "erro": "texto" }`) aparecem para o usuário. Um 401 com o token vencido encerra a sessão e volta para o login.
 

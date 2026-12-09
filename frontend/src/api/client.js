@@ -111,4 +111,6 @@ export const realApi = {
 
   listCategorias: () => request("/categories"),
   listUsuarios: () => request("/users"),
+  // Só administradores: a API devolve 403 para os demais perfis.
+  createUsuario: (dados) => request("/users", { method: "POST", body: dados }),
 };

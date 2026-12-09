@@ -37,6 +37,7 @@ export default function Layout() {
           <nav className="menu" aria-label="Principal">
             <NavLink to="/chamados">Chamados</NavLink>
             {recursos.tarefas && <NavLink to="/tarefas">Tarefas</NavLink>}
+            {usuarioAtual?.tipo === "admin" && <NavLink to="/usuarios">Usuários</NavLink>}
           </nav>
 
           {modoDemonstracao ? (
