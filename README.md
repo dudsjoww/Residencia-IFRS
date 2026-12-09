@@ -9,7 +9,7 @@ Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma 
 - Usuários fazem login e abrem chamados (título, categoria, descrição e prioridade).
 - Técnicos e administradores mudam o status: `aberto → em_andamento → resolvido → fechado`.
 - Todos podem comentar nos chamados.
-- Administradores cadastram usuários.
+- Administradores cadastram usuários, pela tela **Usuários** do front-end (só o perfil admin vê e acessa essa tela; a API também recusa os demais com 403).
 
 ## Stack
 
@@ -49,6 +49,8 @@ flowchart LR
 | [`API_TESTE/README.md`](API_TESTE/README.md) | Como rodar a API, rotas e deploy no Neon e no Render |
 | [`frontend/README.md`](frontend/README.md) | Como rodar o front, modos de uso e rotas da API que ele usa |
 | [`docs/Briefing - Sistema de Chamados de Manutencao.docx`](docs/Briefing%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Descrição inicial da ideia e escopo do MVP |
+| [`docs/Documentacao Tecnica - Sistema de Chamados.docx`](docs/Documentacao%20Tecnica%20-%20Sistema%20de%20Chamados.docx) | Documentação técnica: arquitetura, modelo de dados, rotas, front-end, execução, deploy e limitações |
+| [`docs/Apresentacao - Sistema de Chamados.pptx`](docs/Apresentacao%20-%20Sistema%20de%20Chamados.pptx) | Apresentação do projeto |
 | [`docs/Relatorio Final - Sistema de Chamados de Manutencao.docx`](docs/Relatorio%20Final%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Relatório técnico, preenchido ao longo das sprints |
 | [`docs/Wireframe UI - Sistema de Chamados.png`](docs/Wireframe%20UI%20-%20Sistema%20de%20Chamados.png) | Wireframes das telas |
 | [`docs/Whiteboard UI - Sistema de Chamados.png`](docs/Whiteboard%20UI%20-%20Sistema%20de%20Chamados.png) | Esboço do fluxo entre as telas |
@@ -170,7 +172,7 @@ Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [
    npm run dev
    ```
 
-3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use `POST /api/users` (veja [`API_TESTE/README.md`](API_TESTE/README.md)).
+3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use a tela **Usuários** (menu do topo, só aparece para o administrador). Também dá para usar `POST /api/users` (veja [`API_TESTE/README.md`](API_TESTE/README.md)).
 
 **Se algo der errado:**
 
@@ -213,7 +215,7 @@ Residência de 22/09/2026 a 22/12/2026. Apresentação do projeto em 07/12/2026.
 
 ## Equipe
 
-- [Nome do residente 1]
-- [Nome do residente 2]
+- Eduardo O Mendes
+- Stivi Barboza
 
 Orientador: Prof. Dr. Gabriel Silveira Ramos.
