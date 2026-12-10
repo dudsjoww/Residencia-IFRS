@@ -5,6 +5,7 @@ import ChamadoNovo from "./pages/ChamadoNovo.jsx";
 import ChamadosList from "./pages/ChamadosList.jsx";
 import Login from "./pages/Login.jsx";
 import MinhasTarefas from "./pages/MinhasTarefas.jsx";
+import Relatorios from "./pages/Relatorios.jsx";
 import Usuarios from "./pages/Usuarios.jsx";
 
 function NaoEncontrado() {
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="chamados/novo" element={<ChamadoNovo />} />
         <Route path="chamados/:id" element={<ChamadoDetalhe />} />
         <Route path="tarefas" element={<MinhasTarefas />} />
+        <Route path="relatorios" element={<Relatorios />} />
         <Route path="usuarios" element={<Usuarios />} />
         <Route path="*" element={<NaoEncontrado />} />
       </Route>

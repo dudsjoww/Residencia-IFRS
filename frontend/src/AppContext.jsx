@@ -58,6 +58,9 @@ export function AppProvider({ children }) {
   }, []);
 
   const logado = modoDemonstracao || Boolean(sessao?.token);
+  // Na API real só o administrador lista todos os usuários; os demais
+  // recebem só a equipe técnica (para nomes e para escolher responsáveis).
+  const listaCompleta = modoDemonstracao || sessao?.usuario?.tipo === "admin";
 
   const carregar = useCallback(async () => {
     if (!logado) {
@@ -69,8 +72,9 @@ export function AppProvider({ children }) {
     try {
       const [listaCategorias, listaUsuarios] = await Promise.all([
         api.listCategorias(),
-        // Só administradores podem listar usuários na API real.
-        api.listUsuarios().catch((e) => (e.status === 403 ? [] : Promise.reject(e))),
+        (listaCompleta ? api.listUsuarios() : api.listTecnicos()).catch((e) =>
+          e.status === 403 ? [] : Promise.reject(e),
+        ),
       ]);
       setCategorias(listaCategorias);
       setUsuarios(listaUsuarios);
@@ -79,7 +83,7 @@ export function AppProvider({ children }) {
     } finally {
       setCarregando(false);
     }
-  }, [logado]);
+  }, [logado, listaCompleta]);
 
   useEffect(() => {
     carregar();

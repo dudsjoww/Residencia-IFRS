@@ -1,6 +1,6 @@
 // API simulada: guarda os dados no navegador (localStorage) e segue o mesmo
-// formato da API Flask, com as regras de negócio previstas. Também simula
-// tarefas, que a API real ainda não tem.
+// formato e as mesmas regras de negócio da API Flask (chamados, tarefas e
+// relatórios).
 
 import { ApiError } from "./client.js";
 
@@ -100,6 +100,7 @@ const falhar = (mensagem, status) =>
   new Promise((_, erro) => setTimeout(() => erro(new ApiError(mensagem, status)), ATRASO_MS));
 const achar = (lista, id) => lista.find((x) => x.id === Number(id));
 const nomeDe = (lista, id) => achar(lista, id)?.nome ?? "—";
+const estaAtrasada = (t) => t.status !== "concluida" && t.prazo < hojeMaisDias(0);
 
 export const mockApi = {
   recursos: { login: false, tarefas: true },
@@ -183,7 +184,7 @@ export const mockApi = {
     const c = achar(banco.chamados, id);
     if (!c) return falhar("Chamado nao encontrado", 404);
     if (banco.comentarios.some((x) => x.chamado_id === c.id)) {
-      return falhar("Nao foi possivel excluir o chamado", 500);
+      return falhar("Chamado com comentarios nao pode ser excluido", 409);
     }
     banco.chamados = banco.chamados.filter((x) => x.id !== c.id);
     banco.tarefas = banco.tarefas.filter((t) => t.chamado_id !== c.id);
@@ -224,6 +225,10 @@ export const mockApi = {
     return esperar(banco.usuarios);
   },
 
+  listTecnicos() {
+    return esperar(banco.usuarios.filter((u) => u.tipo === "tecnico" || u.tipo === "admin"));
+  },
+
   // Mesmas regras da API: só administrador cadastra, e-mail único, tipo válido.
   createUsuario(dados, solicitante) {
     if (solicitante?.tipo !== "admin") return falhar("Voce nao tem permissao para esta operacao", 403);
@@ -242,7 +247,7 @@ export const mockApi = {
     return esperar({ mensagem: "Usuario cadastrado com sucesso", id: novo.id });
   },
 
-  // ---------- tarefas (só no modo demonstração, por enquanto) ----------
+  // ---------- tarefas ----------
   listTarefasDoChamado(chamadoId) {
     return esperar(banco.tarefas.filter((t) => t.chamado_id === Number(chamadoId)));
   },
@@ -273,6 +278,56 @@ export const mockApi = {
   listTarefas(filtros = {}) {
     let lista = banco.tarefas;
     if (filtros.responsavel_id) lista = lista.filter((t) => t.responsavel_id === Number(filtros.responsavel_id));
+    if (filtros.chamado_id) lista = lista.filter((t) => t.chamado_id === Number(filtros.chamado_id));
+    if (filtros.status) lista = lista.filter((t) => t.status === filtros.status);
+    if (filtros.atrasadas) lista = lista.filter(estaAtrasada);
+    return esperar(lista);
+  },
+
+  deleteTarefa(id) {
+    if (!achar(banco.tarefas, id)) return falhar("Tarefa nao encontrada", 404);
+    banco.tarefas = banco.tarefas.filter((t) => t.id !== Number(id));
+    salvar();
+    return esperar({ mensagem: "Tarefa excluida com sucesso" });
+  },
+
+  // ---------- relatórios (mesmo formato de /api/reports/summary) ----------
+  getRelatorio() {
+    const contar = (lista, campo) =>
+      lista.reduce((acc, item) => ({ ...acc, [item[campo]]: (acc[item[campo]] ?? 0) + 1 }), {});
+    const abertas = (t) => t.status !== "concluida";
+    return esperar({
+      chamados_por_status: contar(banco.chamados, "status"),
+      chamados_por_prioridade: contar(banco.chamados, "prioridade"),
+      chamados_por_categoria: Object.fromEntries(
+        banco.categorias.map((cat) => [cat.nome, banco.chamados.filter((c) => c.categoria_id === cat.id).length]),
+      ),
+      tarefas_por_status: contar(banco.tarefas, "status"),
+      carga_por_tecnico: banco.usuarios
+        .filter((u) => u.tipo === "tecnico" || u.tipo === "admin")
+        .map((u) => {
+          const minhas = banco.tarefas.filter((t) => t.responsavel_id === u.id);
+          return {
+            id: u.id,
+            nome: u.nome,
+            chamados_em_andamento: banco.chamados.filter((c) => c.tecnico_id === u.id && c.status === "em_andamento").length,
+            tarefas_abertas: minhas.filter(abertas).length,
+            tarefas_atrasadas: minhas.filter(estaAtrasada).length,
+          };
+        }),
+    });
+  },
+
+  listTarefasAtrasadas() {
+    const lista = banco.tarefas
+      .filter(estaAtrasada)
+      .sort((a, b) => a.prazo.localeCompare(b.prazo))
+      .map((t) => ({
+        ...t,
+        chamado_titulo: achar(banco.chamados, t.chamado_id)?.titulo ?? "—",
+        responsavel_nome: t.responsavel_id ? nomeDe(banco.usuarios, t.responsavel_id) : null,
+        atrasada: true,
+      }));
     return esperar(lista);
   },
 

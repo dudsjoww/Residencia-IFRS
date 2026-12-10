@@ -1,7 +1,7 @@
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useApp } from "../AppContext.jsx";
 import { modoDemonstracao, reiniciarDemonstracao } from "../api/index.js";
-import { TIPO_USUARIO } from "../constants.js";
+import { TIPO_USUARIO, podeAtender } from "../constants.js";
 import { Carregando, Erro } from "./Feedback.jsx";
 
 export default function Layout() {
@@ -36,7 +36,8 @@ export default function Layout() {
 
           <nav className="menu" aria-label="Principal">
             <NavLink to="/chamados">Chamados</NavLink>
-            {recursos.tarefas && <NavLink to="/tarefas">Tarefas</NavLink>}
+            {recursos.tarefas && podeAtender(usuarioAtual) && <NavLink to="/tarefas">Tarefas</NavLink>}
+            {podeAtender(usuarioAtual) && <NavLink to="/relatorios">Relatórios</NavLink>}
             {usuarioAtual?.tipo === "admin" && <NavLink to="/usuarios">Usuários</NavLink>}
           </nav>
 

@@ -48,7 +48,10 @@ export default function ChamadoDetalhe() {
   const atende = podeAtender(usuarioAtual);
   const pendentes = listaTarefas.filter((t) => t.status !== "concluida").length;
   const proximos = PROXIMOS_STATUS[c.status] ?? [];
-  const aceitaTarefas = recursos.tarefas && (c.status === "aberto" || c.status === "em_andamento");
+  // Só a equipe técnica cria e movimenta tarefas (a API também recusa os demais).
+  const aceitaTarefas = recursos.tarefas && atende && (c.status === "aberto" || c.status === "em_andamento");
+  // A API real já devolve os nomes; no modo demonstração eles vêm da lista de usuários.
+  const nomeTecnico = c.tecnico_id ? (c.tecnico_nome ?? nomeUsuario(c.tecnico_id)) : null;
 
   const mudarStatus = (para) => executar(() => api.updateChamado(c.id, { status: para, tecnico_id: usuarioAtual.id }));
 
@@ -106,11 +109,11 @@ export default function ChamadoDetalhe() {
             <dt>Número</dt>
             <dd>#{c.id}</dd>
             <dt>Categoria</dt>
-            <dd>{nomeCategoria(c.categoria_id)}</dd>
+            <dd>{c.categoria_nome ?? nomeCategoria(c.categoria_id)}</dd>
             <dt>Solicitante</dt>
-            <dd>{nomeUsuario(c.usuario_id)}</dd>
+            <dd>{c.usuario_nome ?? nomeUsuario(c.usuario_id)}</dd>
             <dt>Técnico</dt>
-            <dd>{c.tecnico_id ? nomeUsuario(c.tecnico_id) : "Ninguém assumiu ainda"}</dd>
+            <dd>{nomeTecnico ?? "Ninguém assumiu ainda"}</dd>
             <dt>Aberto em</dt>
             <dd>{formatarData(c.data_criacao)}</dd>
           </dl>
@@ -206,30 +209,32 @@ export default function ChamadoDetalhe() {
                     <th>Responsável</th>
                     <th>Prazo</th>
                     <th>Status</th>
-                    <th>Ação</th>
+                    {atende && <th>Ação</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {listaTarefas.map((t) => (
                     <tr key={t.id}>
                       <td>{t.descricao}</td>
-                      <td>{t.responsavel_id ? nomeUsuario(t.responsavel_id) : "—"}</td>
+                      <td>{t.responsavel_id ? (t.responsavel_nome ?? nomeUsuario(t.responsavel_id)) : "—"}</td>
                       <td>{formatarData(t.prazo)}</td>
                       <td>
                         <StatusTarefa status={t.status} /> {tarefaAtrasada(t) && <Atrasada />}
                       </td>
-                      <td>
-                        {t.status === "pendente" && (
-                          <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "em_andamento" }))}>
-                            Iniciar
-                          </button>
-                        )}
-                        {t.status === "em_andamento" && (
-                          <button type="button" className="btn btn--pequeno btn--primario" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "concluida" }))}>
-                            Concluir
-                          </button>
-                        )}
-                      </td>
+                      {atende && (
+                        <td>
+                          {t.status === "pendente" && (
+                            <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "em_andamento" }))}>
+                              Iniciar
+                            </button>
+                          )}
+                          {t.status === "em_andamento" && (
+                            <button type="button" className="btn btn--pequeno btn--primario" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "concluida" }))}>
+                              Concluir
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -252,7 +257,7 @@ export default function ChamadoDetalhe() {
                 <label>
                   Responsável
                   <select value={novaTarefa.responsavel_id} onChange={(e) => setNovaTarefa((n) => ({ ...n, responsavel_id: e.target.value }))}>
-                    <option value="">{c.tecnico_id ? `Padrão: ${nomeUsuario(c.tecnico_id)}` : "Selecione…"}</option>
+                    <option value="">{nomeTecnico ? `Padrão: ${nomeTecnico}` : "Selecione…"}</option>
                     {tecnicos.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.nome}

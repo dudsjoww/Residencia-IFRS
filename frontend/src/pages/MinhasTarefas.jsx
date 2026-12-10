@@ -4,7 +4,7 @@ import { api } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
 import { Atrasada, StatusTarefa } from "../components/Badge.jsx";
 import { Carregando, Erro, Vazio } from "../components/Feedback.jsx";
-import { formatarData, tarefaAtrasada } from "../constants.js";
+import { formatarData, podeAtender, tarefaAtrasada } from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 const ABAS = [
@@ -26,7 +26,11 @@ export default function MinhasTarefas() {
   const [ocupado, setOcupado] = useState(false);
 
   const tarefas = useAsync(
-    () => (recursos.tarefas && usuarioAtual ? api.listTarefas({ responsavel_id: usuarioAtual.id }) : Promise.resolve([])),
+    // Só a equipe técnica tem tarefas (a API recusa a lista para solicitantes).
+    () =>
+      recursos.tarefas && podeAtender(usuarioAtual)
+        ? api.listTarefas({ responsavel_id: usuarioAtual.id })
+        : Promise.resolve([]),
     [usuarioAtual?.id],
   );
   const chamados = useAsync(() => (recursos.tarefas ? api.listChamados() : Promise.resolve([])), []);
@@ -35,7 +39,7 @@ export default function MinhasTarefas() {
     return (
       <section>
         <h1>Minhas tarefas</h1>
-        <p className="aviso">As tarefas ainda não estão disponíveis na API. Por enquanto, elas funcionam só no modo demonstração.</p>
+        <p className="aviso">As tarefas não estão disponíveis nesta versão da API.</p>
       </section>
     );
   }
@@ -65,8 +69,8 @@ export default function MinhasTarefas() {
         {usuarioAtual && <span className="dica">Mostrando as tarefas de {usuarioAtual.nome}</span>}
       </div>
 
-      {usuarioAtual?.tipo !== "tecnico" && (
-        <p className="aviso">Tarefas são atribuídas a técnicos. Escolha um técnico no seletor do topo para ver as dele.</p>
+      {!podeAtender(usuarioAtual) && (
+        <p className="aviso">Tarefas são atribuídas à equipe técnica. No modo demonstração, escolha um técnico no seletor do topo.</p>
       )}
 
       <div className="abas" role="tablist" aria-label="Situação das tarefas">

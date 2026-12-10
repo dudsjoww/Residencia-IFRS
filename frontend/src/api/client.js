@@ -77,8 +77,8 @@ const normalizarComentario = (c) => ({
 });
 
 export const realApi = {
-  // O que esta API já oferece. Tarefas ainda não existem no back-end.
-  recursos: { login: true, tarefas: false },
+  // O que esta API oferece.
+  recursos: { login: true, tarefas: true },
 
   login: (email, senha) => request("/login", { method: "POST", body: { email, senha }, publico: true }),
 
@@ -88,21 +88,12 @@ export const realApi = {
     const resposta = await request("/tickets", { method: "POST", body: dados });
     return { id: resposta.id };
   },
-  // O PUT da API exige todos os campos: busca o chamado e envia junto com as mudanças.
+  // O PUT aceita só os campos que mudaram. O técnico que assume e o
+  // solicitante vêm do token, então tecnico_id e usuario_id não são enviados.
   updateChamado: async (id, mudancas) => {
-    const atual = await request(`/tickets/${id}`);
-    await request(`/tickets/${id}`, {
-      method: "PUT",
-      body: {
-        titulo: atual.titulo,
-        descricao: atual.descricao,
-        prioridade: atual.prioridade,
-        status: atual.status,
-        categoria_id: atual.categoria_id,
-        ...mudancas,
-      },
-    });
-    return request(`/tickets/${id}`);
+    const { tecnico_id: _tecnico, usuario_id: _usuario, ...campos } = mudancas;
+    const resposta = await request(`/tickets/${id}`, { method: "PUT", body: campos });
+    return resposta.chamado;
   },
   deleteChamado: (id) => request(`/tickets/${id}`, { method: "DELETE" }),
 
@@ -110,7 +101,28 @@ export const realApi = {
   createComentario: (id, dados) => request(`/tickets/${id}/comments`, { method: "POST", body: dados }),
 
   listCategorias: () => request("/categories"),
+  // Lista completa: só administrador (os demais recebem 403).
   listUsuarios: () => request("/users"),
+  // Equipe técnica (id, nome e tipo): qualquer usuário logado.
+  listTecnicos: () => request("/users/technicians"),
   // Só administradores: a API devolve 403 para os demais perfis.
   createUsuario: (dados) => request("/users", { method: "POST", body: dados }),
+
+  // ---------- tarefas ----------
+  listTarefasDoChamado: (chamadoId) => request(`/tickets/${chamadoId}/tasks`),
+  createTarefa: async (chamadoId, dados) =>
+    (await request(`/tickets/${chamadoId}/tasks`, { method: "POST", body: dados })).tarefa,
+  // Filtros: responsavel_id, chamado_id, status e atrasadas (true).
+  listTarefas: (filtros = {}) => {
+    const parametros = new URLSearchParams(
+      Object.entries(filtros).filter(([, valor]) => valor !== undefined && valor !== null && valor !== ""),
+    ).toString();
+    return request(`/tasks${parametros ? `?${parametros}` : ""}`);
+  },
+  updateTarefa: async (id, dados) => (await request(`/tasks/${id}`, { method: "PUT", body: dados })).tarefa,
+  deleteTarefa: (id) => request(`/tasks/${id}`, { method: "DELETE" }),
+
+  // ---------- relatórios (só técnicos e administradores) ----------
+  getRelatorio: () => request("/reports/summary"),
+  listTarefasAtrasadas: () => request("/reports/overdue-tasks"),
 };
