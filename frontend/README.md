@@ -1,6 +1,6 @@
 # Front-end – Sistema de Chamados de Manutenção
 
-React 19 + Vite, com React Router. Conversa com a API Flask da pasta [`API_TESTE`](../API_TESTE/README.md).
+React 19 + Vite, com React Router. Conversa com a API Flask da pasta [`backend`](../backend/README.md).
 
 ## Como rodar
 

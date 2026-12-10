@@ -9,7 +9,7 @@ Pré-requisitos: Python 3.10 ou mais novo e um PostgreSQL (local ou no Neon).
 1. Entre na pasta e crie o ambiente virtual:
 
    ```bash
-   cd API_TESTE
+   cd backend
    ```
 
    ```bash
@@ -80,7 +80,7 @@ Valores aceitos: prioridade `baixa`, `media`, `alta`, `urgente`; status `aberto`
 1. **Banco (Neon):** crie o projeto, rode `estrutura_postgres.sql` no SQL Editor e copie a connection string.
 2. **Admin:** no seu computador, com o `.env` apontando para o Neon, rode o `criar_admin.py` (passo 5 acima).
 3. **API (Render):** crie um *Web Service* ligado a este repositório, com:
-   - Root Directory: `API_TESTE`
+   - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `gunicorn app:app`
    - Variáveis de ambiente: `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL` (com o endereço do front na Vercel).

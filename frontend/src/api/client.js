@@ -1,4 +1,4 @@
-// Cliente da API real (Flask, pasta API_TESTE). Todas as rotas ficam em /api.
+// Cliente da API real (Flask, pasta backend). Todas as rotas ficam em /api.
 
 const BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 

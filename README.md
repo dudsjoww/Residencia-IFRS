@@ -36,7 +36,7 @@ flowchart LR
 
 ```text
 .
-├── API_TESTE/       # API Flask: app.py, db.py, estrutura_postgres.sql, criar_admin.py
+├── backend/         # API Flask: app.py, db.py, estrutura_postgres.sql, criar_admin.py, iniciar/parar_banco.bat
 ├── frontend/        # front-end React + Vite (publicado na Vercel)
 ├── docs/            # briefing, relatório final, wireframes e diagramas
 └── README.md
@@ -46,7 +46,7 @@ flowchart LR
 
 | Arquivo | Conteúdo |
 |---|---|
-| [`API_TESTE/README.md`](API_TESTE/README.md) | Como rodar a API, rotas e deploy no Neon e no Render |
+| [`backend/README.md`](backend/README.md) | Como rodar a API, rotas e deploy no Neon e no Render |
 | [`frontend/README.md`](frontend/README.md) | Como rodar o front, modos de uso e rotas da API que ele usa |
 | [`docs/Briefing - Sistema de Chamados de Manutencao.docx`](docs/Briefing%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Descrição inicial da ideia e escopo do MVP |
 | [`docs/Documentacao Tecnica - Sistema de Chamados.docx`](docs/Documentacao%20Tecnica%20-%20Sistema%20de%20Chamados.docx) | Documentação técnica: arquitetura, modelo de dados, rotas, front-end, execução, deploy e limitações |
@@ -98,9 +98,33 @@ Abra `http://localhost:5173`. Sem configurar nada, o front roda em **modo demons
 
 Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [PostgreSQL](https://www.postgresql.org/download/) instalados. Use **dois terminais**: um para a API e outro para o front.
 
+**Banco: escolha uma das duas opções**
+
+- **A) Banco local do projeto (sem senha, recomendado para desenvolver).** Os dados ficam em `backend\.pgdata` (fora do Git), na porta **9237**, e o banco aceita conexões só do seu computador. Não precisa da senha do usuário `postgres`. Na primeira vez, na raiz do projeto:
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\initdb.exe" -D backend\.pgdata -U chamados_app --auth=trust -E UTF8 --locale=C
+  ```
+
+  ```bash
+  backend\iniciar_banco.bat
+  ```
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h localhost -p 9237 -U chamados_app chamados
+  ```
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -p 9237 -U chamados_app -d chamados -f backend\estrutura_postgres.sql
+  ```
+
+  No `backend\.env`, use `DATABASE_URL=postgresql://chamados_app@localhost:9237/chamados` e pule os passos 1 e 6 abaixo. Nos outros dias, basta `backend\iniciar_banco.bat` (ele **não** liga sozinho quando o computador reinicia); para desligar, `backend\parar_banco.bat`. No pgAdmin: host `localhost`, porta `9237`, usuário `chamados_app`, senha vazia.
+
+- **B) PostgreSQL instalado no sistema.** Siga os passos 1, 5 e 6 abaixo, que pedem a senha do usuário `postgres`.
+
 **Terminal 1: banco e API**
 
-1. Crie o banco vazio (vai pedir a senha do usuário `postgres` que você definiu ao instalar o PostgreSQL):
+1. Crie o banco vazio (só na opção B; vai pedir a senha do usuário `postgres` que você definiu ao instalar o PostgreSQL):
 
    ```bash
    createdb -U postgres chamados
@@ -109,7 +133,7 @@ Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [
 2. Entre na pasta da API e crie o ambiente virtual:
 
    ```bash
-   cd API_TESTE
+   cd backend
    ```
 
    ```bash
@@ -130,12 +154,12 @@ Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [
    pip install -r requirements.txt
    ```
 
-5. Copie `API_TESTE/.env.example` para `API_TESTE/.env` e preencha:
+5. Copie `backend/.env.example` para `backend/.env` e preencha:
    - `DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/chamados`
    - `JWT_SECRET_KEY` com um texto longo e aleatório (gere com `python -c "import secrets; print(secrets.token_hex(32))"`)
    - `FRONTEND_URL=http://localhost:5173`
 
-6. Crie as tabelas:
+6. Crie as tabelas (só na opção B):
 
    ```bash
    psql -U postgres -d chamados -f estrutura_postgres.sql
@@ -172,13 +196,14 @@ Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [
    npm run dev
    ```
 
-3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use a tela **Usuários** (menu do topo, só aparece para o administrador). Também dá para usar `POST /api/users` (veja [`API_TESTE/README.md`](API_TESTE/README.md)).
+3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use a tela **Usuários** (menu do topo, só aparece para o administrador). Também dá para usar `POST /api/users` (veja [`backend/README.md`](backend/README.md)).
 
 **Se algo der errado:**
 
 | Problema | Causa provável |
 |---|---|
 | `createdb` ou `psql` "não é reconhecido" | A pasta `bin` do PostgreSQL não está no PATH. Use o caminho completo, por exemplo `"C:\Program Files\PostgreSQL\18\bin\psql.exe"` |
+| API mostra erro de conexão recusada na porta 9237 | O banco local está desligado. Rode `backend\iniciar_banco.bat` |
 | Login dá "Não foi possível falar com a API" | A API não está ligada no terminal 1, ou `VITE_API_URL` está errado. Depois de mudar o `.env` do front, pare e rode `npm run dev` de novo |
 | Login dá "Email ou senha incorretos" | O admin não foi criado (passo 7) ou a senha está errada |
 | Erro de CORS no console do navegador | `FRONTEND_URL` da API não tem `http://localhost:5173` |
@@ -199,8 +224,8 @@ Não versione arquivos `.env` nem senhas.
 
 Ordem recomendada: **banco → API → front**.
 
-1. **Banco (Neon):** crie o projeto, rode `API_TESTE/estrutura_postgres.sql` no SQL Editor e crie o primeiro admin com `API_TESTE/criar_admin.py`.
-2. **API (Render):** *Web Service* com Root Directory `API_TESTE`, Build `pip install -r requirements.txt`, Start `gunicorn app:app` e as variáveis `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL`.
+1. **Banco (Neon):** crie o projeto, rode `backend/estrutura_postgres.sql` no SQL Editor e crie o primeiro admin com `backend/criar_admin.py`.
+2. **API (Render):** *Web Service* com Root Directory `backend`, Build `pip install -r requirements.txt`, Start `gunicorn app:app` e as variáveis `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL`.
 3. **Front (Vercel):** importe o repositório com Root Directory `frontend` e cadastre `VITE_API_URL` com o endereço da API no Render.
 4. **CORS:** coloque o endereço do front na Vercel em `FRONTEND_URL` na API.
 

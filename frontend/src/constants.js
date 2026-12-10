@@ -1,4 +1,4 @@
-// Valores iguais aos aceitos pela API Flask (API_TESTE/estrutura_postgres.sql).
+// Valores iguais aos aceitos pela API Flask (backend/estrutura_postgres.sql).
 export const STATUS_CHAMADO = {
   aberto: "Aberto",
   em_andamento: "Em andamento",
