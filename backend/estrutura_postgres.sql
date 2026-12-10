@@ -36,6 +36,17 @@ CREATE TABLE IF NOT EXISTS comentarios (
     data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS tarefas (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chamado_id INTEGER NOT NULL REFERENCES chamados(id) ON DELETE CASCADE,
+    descricao VARCHAR(200) NOT NULL,
+    responsavel_id INTEGER REFERENCES usuarios(id),
+    prazo DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pendente'
+        CHECK (status IN ('pendente', 'em_andamento', 'concluida')),
+    data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_chamados_usuario
     ON chamados(usuario_id);
 
@@ -45,11 +56,18 @@ CREATE INDEX IF NOT EXISTS idx_chamados_categoria
 CREATE INDEX IF NOT EXISTS idx_comentarios_chamado
     ON comentarios(chamado_id);
 
+CREATE INDEX IF NOT EXISTS idx_tarefas_chamado
+    ON tarefas(chamado_id);
+
+CREATE INDEX IF NOT EXISTS idx_tarefas_responsavel
+    ON tarefas(responsavel_id);
+
+-- Categorias de manutenção predial
 INSERT INTO categorias (nome, descricao)
 VALUES
-    ('Hardware', 'Problemas com componentes físicos'),
-    ('Software', 'Problemas com programas e sistemas'),
-    ('Rede', 'Problemas de conexão e internet'),
-    ('Acesso', 'Problemas com contas e permissões'),
+    ('Elétrica', 'Lâmpadas, tomadas, interruptores e quadros de energia'),
+    ('Hidráulica', 'Vazamentos, torneiras, descargas e encanamento'),
+    ('Climatização', 'Ar-condicionado, ventiladores e exaustores'),
+    ('Estrutura', 'Portas, janelas, paredes, pisos e telhados'),
     ('Outros', 'Problemas não classificados nas demais categorias')
 ON CONFLICT (nome) DO NOTHING;
