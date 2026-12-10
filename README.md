@@ -2,7 +2,7 @@
 
 Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma API back-end em Flask e banco PostgreSQL. Projeto da **Residência em TIC 47 – Conecta e Capacita** (Programa Bolsa Futuro Digital – BFD – Ciclo II – RS), desafio *Desenvolvimento de Aplicação Back-End para Gestão de Tarefas*.
 
-> **Status:** em desenvolvimento. A API (com login e banco) e o front já conversam entre si. Tarefas, relatórios em SQL e testes automatizados ainda estão por vir.
+> **Status:** em desenvolvimento. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 42 testes automatizados (pytest). O front já usa todas essas rotas. Falta o deploy.
 
 ## O que o sistema faz
 
@@ -67,10 +67,16 @@ Todas começam com `/api`. Fora `/api/health` e `/api/login`, exigem o cabeçalh
 | GET / POST | `/api/tickets` | Listar e abrir chamados |
 | GET / PUT / DELETE | `/api/tickets/<id>` | Consultar, editar e excluir um chamado |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários do chamado |
+| GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
+| GET | `/api/tasks` | Tarefas, com filtros (responsável, status, atrasadas) |
+| GET / PUT / DELETE | `/api/tasks/<id>` | Consultar, editar e excluir uma tarefa |
+| GET | `/api/reports/summary` | Relatório em SQL: chamados por status, prioridade e categoria; carga dos técnicos |
+| GET | `/api/reports/overdue-tasks` | Relatório de tarefas atrasadas |
 | GET | `/api/categories` | Categorias |
+| GET | `/api/users/technicians` | Equipe técnica |
 | GET / POST | `/api/users` | Usuários (só administrador) |
 
-Previstas para a entrega final: rotas de **tarefas** e de **relatórios em SQL** (por exemplo, chamados por status).
+Quem pode usar cada rota, as regras de negócio e como rodar os testes estão em [`backend/README.md`](backend/README.md).
 
 ## Como rodar o projeto
 

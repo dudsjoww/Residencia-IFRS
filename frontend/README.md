@@ -32,11 +32,12 @@ Para usar a API real, copie `.env.example` para `.env` e preencha `VITE_API_URL`
 | `/login` | Login (só no modo API real) |
 | `/chamados` | Lista de chamados, com filtros por status, prioridade, categoria e busca |
 | `/chamados/novo` | Abrir um chamado (título, categoria, descrição e prioridade) |
-| `/chamados/:id` | Detalhe: mudar status, comentários, excluir e, no modo demonstração, tarefas |
-| `/tarefas` | Tarefas do técnico (só no modo demonstração, até a API ter tarefas) |
+| `/chamados/:id` | Detalhe: mudar status, comentários, excluir e tarefas do chamado |
+| `/tarefas` | Tarefas do técnico logado, por situação (pendentes, em andamento, atrasadas, concluídas). Só equipe técnica |
+| `/relatorios` | Relatórios: chamados por status, categoria e prioridade, carga dos técnicos e tarefas atrasadas. Só equipe técnica |
 | `/usuarios` | Cadastro de usuários e lista (**só administrador**; o link só aparece no menu para ele) |
 
-Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir) e excluem chamados. Chamados com comentários não podem ser excluídos. Só o administrador cria usuários: a tela `/usuarios` mostra "Acesso restrito" para os demais perfis e a API também recusa (403).
+Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir), excluem chamados e criam ou movimentam tarefas. Chamados com comentários não podem ser excluídos, e só resolvem com todas as tarefas concluídas. Só o administrador cria usuários. A tela apenas esconde o que o perfil não pode fazer: quem garante as regras é a API, que responde 403 ou 409.
 
 ## Estrutura
 
@@ -44,10 +45,10 @@ Regras na tela: só técnicos e administradores mudam o status (`aberto → em_a
 src/
 ├── api/
 │   ├── client.js     # chamadas à API Flask (token, erros, adaptação dos dados)
-│   ├── mock.js       # API simulada (modo demonstração)
+│   ├── mock.js       # API simulada (modo demonstração), com as mesmas regras
 │   └── index.js      # escolhe qual das duas usar
 ├── components/       # Layout, selos de status e avisos
-├── pages/            # Login e as telas (chamados, tarefas e usuários)
+├── pages/            # Login e as telas (chamados, tarefas, relatórios e usuários)
 ├── AppContext.jsx    # sessão, categorias, usuários e usuário atual
 ├── constants.js      # status, prioridades, regras e datas
 └── hooks.js          # useAsync (carregamento de dados)
@@ -59,18 +60,21 @@ src/
 |---|---|---|
 | POST | `/api/login` | Login |
 | GET | `/api/tickets` | Lista (já vem com nome do solicitante e da categoria) |
-| GET | `/api/tickets/<id>` | Detalhe |
+| GET | `/api/tickets/<id>` | Detalhe (com nomes do solicitante, do técnico e da categoria) |
 | POST | `/api/tickets` | Abrir chamado |
-| PUT | `/api/tickets/<id>` | Mudar status (o front reenvia os demais campos, porque a API exige todos) |
+| PUT | `/api/tickets/<id>` | Mudar status (envia só o campo que muda) |
 | DELETE | `/api/tickets/<id>` | Excluir |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários |
+| GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
+| GET | `/api/tasks?responsavel_id=` | Minhas tarefas |
+| PUT | `/api/tasks/<id>` | Iniciar e concluir tarefa |
+| GET | `/api/reports/summary` e `/api/reports/overdue-tasks` | Tela de relatórios |
 | GET | `/api/categories` | Categorias |
-| GET / POST | `/api/users` | Listar nomes e cadastrar usuário (só admin; para os outros, o front mostra "Usuário nº X") |
+| GET | `/api/users/technicians` | Nomes da equipe técnica (para perfis que não são admin) |
+| GET / POST | `/api/users` | Listar e cadastrar usuários (só admin) |
 
 Os erros da API (`{ "erro": "texto" }`) aparecem para o usuário. Um 401 com o token vencido encerra a sessão e volta para o login.
 
-## O que depende da API evoluir
+## Modo demonstração
 
-- **Tarefas:** a tela e as regras existem no modo demonstração; com a API real ficam ocultas até existirem rotas de tarefas.
-- **Técnico do chamado:** a API ainda não grava quem assumiu (`tecnico_id`), então aparece "Ninguém assumiu ainda".
-- **Nome do solicitante no detalhe:** a API devolve só o número; só o admin consegue ver os nomes.
+Sem `VITE_API_URL` (ou com `VITE_USE_MOCK=true`), o front usa `mock.js`: os dados ficam no navegador e as regras são as mesmas da API, inclusive tarefas e relatórios. Serve para apresentar sem depender da API no ar.
