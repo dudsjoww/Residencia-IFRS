@@ -1,27 +1,25 @@
 # Sistema de Chamados de Manutenção
 
-API back-end (com banco SQL) para abrir, atribuir e acompanhar **chamados de manutenção** e as **tarefas** de atendimento, em ambientes compartilhados como condomínios e escolas. Projeto da **Residência em TIC 47 – Conecta e Capacita** (Programa Bolsa Futuro Digital – BFD – Ciclo II – RS), desafio *Desenvolvimento de Aplicação Back-End para Gestão de Tarefas*.
+Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma API back-end em Flask e banco PostgreSQL. Projeto da **Residência em TIC 47 – Conecta e Capacita** (Programa Bolsa Futuro Digital – BFD – Ciclo II – RS), desafio *Desenvolvimento de Aplicação Back-End para Gestão de Tarefas*.
 
-> **Status:** em desenvolvimento. A documentação e os protótipos já estão em [`docs/`](docs/). O código da API e do front entram nas próximas sprints.
+> **Status:** em desenvolvimento. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 42 testes automatizados (pytest). O front já usa todas essas rotas. Falta o deploy.
 
 ## O que o sistema faz
 
-- Solicitantes abrem chamados (local, descrição, prioridade).
-- Técnicos assumem o chamado, criam tarefas e atualizam o andamento.
-- Regras de status: `aberto → em atendimento → concluído` (ou `cancelado`). O chamado só conclui quando todas as tarefas estão concluídas.
-- Consultas com filtros por status, prioridade e local, e relatórios em SQL.
+- Usuários fazem login e abrem chamados (título, categoria, descrição e prioridade).
+- Técnicos e administradores mudam o status: `aberto → em_andamento → resolvido → fechado`.
+- Todos podem comentar nos chamados.
+- Administradores cadastram usuários, pela tela **Usuários** do front-end (só o perfil admin vê e acessa essa tela; a API também recusa os demais com 403).
 
 ## Stack
 
 | Camada | Tecnologia | Hospedagem (plano gratuito) |
 |---|---|---|
-| Front-end | React + Vite | **Vercel** |
-| API | Python 3.12, FastAPI, Uvicorn | **Render** (serviço web) |
-| Validação | Pydantic v2 | – |
-| Acesso a dados | SQLAlchemy 2.0 | – |
-| Banco de dados | PostgreSQL 16 (SQLite em memória nos testes) | **Neon** |
-| Testes | pytest e HTTPX; Postman para testes manuais | – |
-| Documentação da API | Swagger UI e ReDoc (gerados pelo FastAPI, em `/docs` e `/redoc`) | junto da API |
+| Front-end | React 19 + Vite | **Vercel** |
+| API | Python, Flask, flask-cors, gunicorn | **Render** (serviço web) |
+| Login | JWT (PyJWT) e senhas com bcrypt | – |
+| Banco de dados | PostgreSQL (acesso com psycopg2) | **Neon** |
+| Testes | Postman (manuais) | – |
 | Versionamento | Git e GitHub | GitHub |
 | Gestão | Trello (Kanban) | – |
 
@@ -29,22 +27,18 @@ API back-end (com banco SQL) para abrir, atribuir e acompanhar **chamados de man
 
 ```mermaid
 flowchart LR
-    U[Navegador] --> F[Front-end<br/>Vercel]
-    F -- "HTTPS + JSON" --> A[API FastAPI<br/>Render]
+    U[Navegador] --> F[Front-end React<br/>Vercel]
+    F -- "HTTPS + JSON + token" --> A[API Flask<br/>Render]
     A -- SQL --> D[(PostgreSQL<br/>Neon)]
 ```
 
 ## Estrutura do repositório
 
-Estrutura **prevista** (as pastas de código serão criadas ao longo das sprints):
-
 ```text
 .
-├── docs/            # briefing, relatório final, wireframes e diagramas (já existe)
-├── app/             # API FastAPI: main.py, database.py, models/, schemas/, routers/, services/
-├── tests/           # testes com pytest
-├── frontend/        # front-end publicado na Vercel
-├── requirements.txt
+├── backend/         # API Flask: app.py, db.py, estrutura_postgres.sql, criar_admin.py, iniciar/parar_banco.bat
+├── frontend/        # front-end React + Vite (publicado na Vercel)
+├── docs/            # briefing, relatório final, wireframes e diagramas
 └── README.md
 ```
 
@@ -52,48 +46,45 @@ Estrutura **prevista** (as pastas de código serão criadas ao longo das sprints
 
 | Arquivo | Conteúdo |
 |---|---|
+| [`backend/README.md`](backend/README.md) | Como rodar a API, rotas e deploy no Neon e no Render |
+| [`frontend/README.md`](frontend/README.md) | Como rodar o front, modos de uso e rotas da API que ele usa |
 | [`docs/Briefing - Sistema de Chamados de Manutencao.docx`](docs/Briefing%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Descrição inicial da ideia e escopo do MVP |
+| [`docs/Documentacao Tecnica - Sistema de Chamados.docx`](docs/Documentacao%20Tecnica%20-%20Sistema%20de%20Chamados.docx) | Documentação técnica: arquitetura, modelo de dados, rotas, front-end, execução, deploy e limitações |
+| [`docs/Apresentacao - Sistema de Chamados.pptx`](docs/Apresentacao%20-%20Sistema%20de%20Chamados.pptx) | Apresentação do projeto |
 | [`docs/Relatorio Final - Sistema de Chamados de Manutencao.docx`](docs/Relatorio%20Final%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Relatório técnico, preenchido ao longo das sprints |
-| [`docs/Wireframe UI - Sistema de Chamados.png`](docs/Wireframe%20UI%20-%20Sistema%20de%20Chamados.png) | Wireframes das 4 telas |
+| [`docs/Wireframe UI - Sistema de Chamados.png`](docs/Wireframe%20UI%20-%20Sistema%20de%20Chamados.png) | Wireframes das telas |
 | [`docs/Whiteboard UI - Sistema de Chamados.png`](docs/Whiteboard%20UI%20-%20Sistema%20de%20Chamados.png) | Esboço do fluxo entre as telas |
 | [`docs/Diagrama de Casos de Uso - Sistema de Chamados.png`](docs/Diagrama%20de%20Casos%20de%20Uso%20-%20Sistema%20de%20Chamados.png) | Diagrama de casos de uso |
 
-## Endpoints previstos
+## Rotas da API
+
+Todas começam com `/api`. Fora `/api/health` e `/api/login`, exigem o cabeçalho `Authorization: Bearer <token>`.
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/chamados` | Abrir um chamado |
-| GET | `/chamados` | Listar com filtros (`status`, `prioridade`, `local`) |
-| GET | `/chamados/{id}` | Consultar um chamado |
-| PATCH | `/chamados/{id}` | Alterar dados e status |
-| DELETE | `/chamados/{id}` | Cancelar (exclusão lógica) |
-| POST / GET | `/chamados/{id}/tarefas` | Criar e listar tarefas de um chamado |
-| GET | `/tarefas` | Listar tarefas por responsável e status |
-| PATCH | `/tarefas/{id}` | Alterar dados e status da tarefa |
-| POST / GET | `/locais` e `/usuarios` | Cadastrar e consultar |
-| GET | `/relatorios/...` | Relatórios em SQL (ex.: chamados por status, tarefas atrasadas) |
+| GET | `/api/health` | Verifica se a API está no ar |
+| POST | `/api/login` | Login: devolve o token |
+| GET / POST | `/api/tickets` | Listar e abrir chamados |
+| GET / PUT / DELETE | `/api/tickets/<id>` | Consultar, editar e excluir um chamado |
+| GET / POST | `/api/tickets/<id>/comments` | Comentários do chamado |
+| GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
+| GET | `/api/tasks` | Tarefas, com filtros (responsável, status, atrasadas) |
+| GET / PUT / DELETE | `/api/tasks/<id>` | Consultar, editar e excluir uma tarefa |
+| GET | `/api/reports/summary` | Relatório em SQL: chamados por status, prioridade e categoria; carga dos técnicos |
+| GET | `/api/reports/overdue-tasks` | Relatório de tarefas atrasadas |
+| GET | `/api/categories` | Categorias |
+| GET | `/api/users/technicians` | Equipe técnica |
+| GET / POST | `/api/users` | Usuários (só administrador) |
 
-## Como executar localmente
+Quem pode usar cada rota, as regras de negócio e como rodar os testes estão em [`backend/README.md`](backend/README.md).
 
-> Os comandos abaixo valem a partir da criação do código da API. Ajuste os nomes se a estrutura mudar.
+## Como rodar o projeto
 
-```bash
-python -m venv .venv
-```
+Há dois jeitos. O primeiro só precisa do Node e serve para ver as telas. O segundo liga tudo: banco, API e front.
 
-```bash
-pip install -r requirements.txt
-```
+### Jeito 1: só o front, com dados simulados (2 minutos)
 
-```bash
-uvicorn app.main:app --reload
-```
-
-A documentação interativa fica em `http://localhost:8000/docs`.
-
-### Front-end
-
-O front (React + Vite) já funciona sozinho, sem a API: sem `VITE_API_URL`, ele usa dados simulados no navegador (modo demonstração).
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 
 ```bash
 cd frontend
@@ -107,15 +98,131 @@ npm install
 npm run dev
 ```
 
-Abra `http://localhost:5173`. Para usar a API de verdade, copie `frontend/.env.example` para `frontend/.env` e preencha `VITE_API_URL=http://localhost:8000`. Os detalhes do front e o contrato esperado da API estão em [`frontend/README.md`](frontend/README.md).
+Abra `http://localhost:5173`. Sem configurar nada, o front roda em **modo demonstração**: sem login, com chamados de exemplo, e o seletor **"Você é"** no topo troca entre solicitante, técnico e administrador.
+
+### Jeito 2: completo (banco + API + front)
+
+Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [PostgreSQL](https://www.postgresql.org/download/) instalados. Use **dois terminais**: um para a API e outro para o front.
+
+**Banco: escolha uma das duas opções**
+
+- **A) Banco local do projeto (sem senha, recomendado para desenvolver).** Os dados ficam em `backend\.pgdata` (fora do Git), na porta **9237**, e o banco aceita conexões só do seu computador. Não precisa da senha do usuário `postgres`. Na primeira vez, na raiz do projeto:
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\initdb.exe" -D backend\.pgdata -U chamados_app --auth=trust -E UTF8 --locale=C
+  ```
+
+  ```bash
+  backend\iniciar_banco.bat
+  ```
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h localhost -p 9237 -U chamados_app chamados
+  ```
+
+  ```bash
+  "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -p 9237 -U chamados_app -d chamados -f backend\estrutura_postgres.sql
+  ```
+
+  No `backend\.env`, use `DATABASE_URL=postgresql://chamados_app@localhost:9237/chamados` e pule os passos 1 e 6 abaixo. Nos outros dias, basta `backend\iniciar_banco.bat` (ele **não** liga sozinho quando o computador reinicia); para desligar, `backend\parar_banco.bat`. No pgAdmin: host `localhost`, porta `9237`, usuário `chamados_app`, senha vazia.
+
+- **B) PostgreSQL instalado no sistema.** Siga os passos 1, 5 e 6 abaixo, que pedem a senha do usuário `postgres`.
+
+**Terminal 1: banco e API**
+
+1. Crie o banco vazio (só na opção B; vai pedir a senha do usuário `postgres` que você definiu ao instalar o PostgreSQL):
+
+   ```bash
+   createdb -U postgres chamados
+   ```
+
+2. Entre na pasta da API e crie o ambiente virtual:
+
+   ```bash
+   cd backend
+   ```
+
+   ```bash
+   python -m venv .venv
+   ```
+
+3. Ative o ambiente. No Windows (PowerShell ou CMD):
+
+   ```bash
+   .venv\Scripts\activate
+   ```
+
+   No Git Bash, Linux ou Mac, use `source .venv/Scripts/activate` ou `source .venv/bin/activate`.
+
+4. Instale as dependências:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+5. Copie `backend/.env.example` para `backend/.env` e preencha:
+   - `DATABASE_URL=postgresql://postgres:SUA_SENHA@localhost:5432/chamados`
+   - `JWT_SECRET_KEY` com um texto longo e aleatório (gere com `python -c "import secrets; print(secrets.token_hex(32))"`)
+   - `FRONTEND_URL=http://localhost:5173`
+
+6. Crie as tabelas (só na opção B):
+
+   ```bash
+   psql -U postgres -d chamados -f estrutura_postgres.sql
+   ```
+
+7. Crie o primeiro usuário administrador (a senha é pedida no terminal):
+
+   ```bash
+   python criar_admin.py --nome "Administrador" --email admin@exemplo.com
+   ```
+
+8. Ligue a API:
+
+   ```bash
+   python app.py
+   ```
+
+   Confira em `http://localhost:5000/api/health`. Deixe este terminal aberto.
+
+**Terminal 2: front**
+
+1. Copie `frontend/.env.example` para `frontend/.env` e preencha `VITE_API_URL=http://localhost:5000`.
+2. Rode:
+
+   ```bash
+   cd frontend
+   ```
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npm run dev
+   ```
+
+3. Abra `http://localhost:5173` e entre com o e-mail e a senha do administrador. Para criar técnicos e solicitantes, use a tela **Usuários** (menu do topo, só aparece para o administrador). Também dá para usar `POST /api/users` (veja [`backend/README.md`](backend/README.md)).
+
+**Se algo der errado:**
+
+| Problema | Causa provável |
+|---|---|
+| `createdb` ou `psql` "não é reconhecido" | A pasta `bin` do PostgreSQL não está no PATH. Use o caminho completo, por exemplo `"C:\Program Files\PostgreSQL\18\bin\psql.exe"` |
+| API mostra erro de conexão recusada na porta 9237 | O banco local está desligado. Rode `backend\iniciar_banco.bat` |
+| Login dá "Não foi possível falar com a API" | A API não está ligada no terminal 1, ou `VITE_API_URL` está errado. Depois de mudar o `.env` do front, pare e rode `npm run dev` de novo |
+| Login dá "Email ou senha incorretos" | O admin não foi criado (passo 7) ou a senha está errada |
+| Erro de CORS no console do navegador | `FRONTEND_URL` da API não tem `http://localhost:5173` |
+| `gunicorn` não funciona | Ele não roda no Windows. Localmente, use `python app.py`; o gunicorn é só para o deploy |
 
 ### Variáveis de ambiente
 
 | Variável | Onde | Para quê |
 |---|---|---|
-| `DATABASE_URL` | API | String de conexão do PostgreSQL (Neon, com `sslmode=require`) |
-| `ALLOWED_ORIGINS` | API | Endereços do front liberados no CORS, separados por vírgula |
-| `VITE_API_URL` | Front | Endereço da API (local ou do Render). Se ficar vazio, o front roda em modo demonstração, com dados simulados |
+| `DATABASE_URL` | API | String de conexão do PostgreSQL (no Neon, já com `sslmode=require`) |
+| `JWT_SECRET_KEY` | API | Chave que assina os tokens de login (texto longo e aleatório) |
+| `FRONTEND_URL` | API | Endereços do front liberados no CORS, separados por vírgula |
+| `VITE_API_URL` | Front | Endereço da API. Vazio = modo demonstração |
 
 Não versione arquivos `.env` nem senhas.
 
@@ -123,26 +230,23 @@ Não versione arquivos `.env` nem senhas.
 
 Ordem recomendada: **banco → API → front**.
 
-1. **Banco (Neon):** crie o projeto, copie a string de conexão e guarde em `DATABASE_URL`.
-2. **API (Render):** crie um *Web Service* ligado a este repositório.
-   - Build: `pip install -r requirements.txt`
-   - Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Variáveis: `DATABASE_URL` e `ALLOWED_ORIGINS` (o endereço do front na Vercel).
-3. **Front (Vercel):** importe este repositório, defina **Root Directory** como `frontend` (a Vercel reconhece o Vite sozinha) e cadastre a variável `VITE_API_URL` com o endereço da API no Render. O arquivo `frontend/vercel.json` já faz as rotas do React funcionarem ao recarregar a página.
-4. **CORS:** depois de publicar o front, coloque o endereço dele em `ALLOWED_ORIGINS` na API.
+1. **Banco (Neon):** crie o projeto, rode `backend/estrutura_postgres.sql` no SQL Editor e crie o primeiro admin com `backend/criar_admin.py`.
+2. **API (Render):** *Web Service* com Root Directory `backend`, Build `pip install -r requirements.txt`, Start `gunicorn app:app` e as variáveis `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL`.
+3. **Front (Vercel):** importe o repositório com Root Directory `frontend` e cadastre `VITE_API_URL` com o endereço da API no Render.
+4. **CORS:** coloque o endereço do front na Vercel em `FRONTEND_URL` na API.
 
 Cuidados com os planos gratuitos:
 
-- A API no Render dorme após cerca de 15 minutos sem uso e a primeira chamada pode levar de 30 a 60 segundos. Abra `/docs` alguns minutos antes de uma apresentação.
-- Os limites dos planos mudam com frequência. Confira as páginas oficiais da Vercel, do Render e do Neon antes de depender deles.
+- A API no Render dorme após cerca de 15 minutos sem uso e a primeira chamada pode levar até 1 minuto. Abra `/api/health` alguns minutos antes de uma apresentação.
+- Os limites dos planos mudam com frequência. Confira as páginas oficiais da Vercel, do Render e do Neon.
 
 ## Cronograma
 
-Residência de 22/09/2026 a 22/12/2026, em seis sprints: estudo de SQL e APIs (S1–S2), API com Create/Read (S3), Update/Delete e regras de negócio (S4), testes e documentação (S5) e finalização (S6).
+Residência de 22/09/2026 a 22/12/2026. Apresentação do projeto em 07/12/2026.
 
 ## Equipe
 
-- [Nome do residente 1]
-- [Nome do residente 2]
+- Eduardo O Mendes
+- Stivi Barboza
 
 Orientador: Prof. Dr. Gabriel Silveira Ramos.

@@ -1,6 +1,6 @@
 # Front-end – Sistema de Chamados de Manutenção
 
-React 19 + Vite, com React Router. Implementa as 4 telas do [wireframe](../docs/Wireframe%20UI%20-%20Sistema%20de%20Chamados.png).
+React 19 + Vite, com React Router. Conversa com a API Flask da pasta [`backend`](../backend/README.md).
 
 ## Como rodar
 
@@ -16,76 +16,65 @@ npm run dev
 npm run build
 ```
 
+## Dois modos
+
+| Modo | Quando | Login | Dados |
+|---|---|---|---|
+| **Demonstração** | `VITE_API_URL` vazio (ou `VITE_USE_MOCK=true`) | Não: o seletor **"Você é"** no topo escolhe o usuário | Simulados no navegador (`localStorage`), com as mesmas regras. O botão **Reiniciar dados** restaura os exemplos |
+| **API real** | `VITE_API_URL` preenchido | Sim: tela de login, token JWT enviado em cada chamada | PostgreSQL, pela API Flask |
+
+Para usar a API real, copie `.env.example` para `.env` e preencha `VITE_API_URL` (por exemplo `http://localhost:5000`). A API precisa liberar o endereço do front na variável `FRONTEND_URL` (CORS).
+
 ## Telas
 
 | Rota | Tela |
 |---|---|
-| `/chamados` | Lista de chamados, com filtros por status, prioridade, local e busca na descrição |
-| `/chamados/novo` | Formulário para abrir um chamado |
-| `/chamados/:id` | Detalhe do chamado: assumir, concluir, cancelar e gerenciar tarefas |
-| `/tarefas` | Tarefas do técnico, em abas: pendentes, em andamento, atrasadas e concluídas |
+| `/login` | Login (só no modo API real) |
+| `/chamados` | Lista de chamados, com filtros por status, prioridade, categoria e busca |
+| `/chamados/novo` | Abrir um chamado (título, categoria, descrição e prioridade) |
+| `/chamados/:id` | Detalhe: mudar status, comentários, excluir e tarefas do chamado |
+| `/tarefas` | Tarefas do técnico logado, por situação (pendentes, em andamento, atrasadas, concluídas). Só equipe técnica |
+| `/relatorios` | Relatórios: chamados por status, categoria e prioridade, carga dos técnicos e tarefas atrasadas. Só equipe técnica |
+| `/usuarios` | Cadastro de usuários e lista (**só administrador**; o link só aparece no menu para ele) |
 
-Não há login no MVP. O seletor **"Você é"** no topo escolhe o usuário atual (solicitante ou técnico), e isso define quem pode assumir um chamado e de quem são as "Minhas tarefas".
-
-## Modo demonstração
-
-Se `VITE_API_URL` estiver vazio (ou `VITE_USE_MOCK=true`), o front não chama a API: usa dados simulados guardados no `localStorage` do navegador, com as mesmas regras de negócio previstas para o back-end. O botão **Reiniciar dados** no aviso amarelo do topo restaura os dados de exemplo.
-
-Para usar a API de verdade, copie `.env.example` para `.env` e preencha `VITE_API_URL`.
+Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir), excluem chamados e criam ou movimentam tarefas. Chamados com comentários não podem ser excluídos, e só resolvem com todas as tarefas concluídas. Só o administrador cria usuários. A tela apenas esconde o que o perfil não pode fazer: quem garante as regras é a API, que responde 403 ou 409.
 
 ## Estrutura
 
 ```text
 src/
 ├── api/
-│   ├── client.js     # chamadas reais à API (fetch)
-│   ├── mock.js       # API simulada (modo demonstração)
+│   ├── client.js     # chamadas à API Flask (token, erros, adaptação dos dados)
+│   ├── mock.js       # API simulada (modo demonstração), com as mesmas regras
 │   └── index.js      # escolhe qual das duas usar
 ├── components/       # Layout, selos de status e avisos
-├── pages/            # as 4 telas
-├── AppContext.jsx    # locais, usuários e usuário atual
-├── constants.js      # rótulos e funções de data
+├── pages/            # Login e as telas (chamados, tarefas, relatórios e usuários)
+├── AppContext.jsx    # sessão, categorias, usuários e usuário atual
+├── constants.js      # status, prioridades, regras e datas
 └── hooks.js          # useAsync (carregamento de dados)
 ```
 
-## Contrato esperado da API
+## Rotas da API usadas pelo front
 
-O front foi feito para este contrato. O back-end deve segui-lo (ou este arquivo deve ser atualizado se algo mudar).
+| Método | Rota | Uso |
+|---|---|---|
+| POST | `/api/login` | Login |
+| GET | `/api/tickets` | Lista (já vem com nome do solicitante e da categoria) |
+| GET | `/api/tickets/<id>` | Detalhe (com nomes do solicitante, do técnico e da categoria) |
+| POST | `/api/tickets` | Abrir chamado |
+| PUT | `/api/tickets/<id>` | Mudar status (envia só o campo que muda) |
+| DELETE | `/api/tickets/<id>` | Excluir |
+| GET / POST | `/api/tickets/<id>/comments` | Comentários |
+| GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
+| GET | `/api/tasks?responsavel_id=` | Minhas tarefas |
+| PUT | `/api/tasks/<id>` | Iniciar e concluir tarefa |
+| GET | `/api/reports/summary` e `/api/reports/overdue-tasks` | Tela de relatórios |
+| GET | `/api/categories` | Categorias |
+| GET | `/api/users/technicians` | Nomes da equipe técnica (para perfis que não são admin) |
+| GET / POST | `/api/users` | Listar e cadastrar usuários (só admin) |
 
-Valores aceitos:
+Os erros da API (`{ "erro": "texto" }`) aparecem para o usuário. Um 401 com o token vencido encerra a sessão e volta para o login.
 
-- `status` do chamado: `aberto`, `em_atendimento`, `concluido`, `cancelado`
-- `status` da tarefa: `pendente`, `em_andamento`, `concluida`
-- `prioridade`: `baixa`, `media`, `alta`, `urgente`
-- `tipo` do usuário: `solicitante`, `tecnico`
-- datas: `prazo` como `AAAA-MM-DD`; `data_abertura` como data e hora ISO
+## Modo demonstração
 
-| Método | Rota | Corpo ou parâmetros | Resposta |
-|---|---|---|---|
-| GET | `/chamados` | `status`, `prioridade`, `local_id` (opcionais) | lista de chamados |
-| POST | `/chamados` | `local_id`, `solicitante_id`, `descricao` (mín. 10 caracteres), `prioridade` | chamado criado |
-| GET | `/chamados/{id}` | – | chamado |
-| PATCH | `/chamados/{id}` | `status`, `responsavel_id` | chamado atualizado |
-| DELETE | `/chamados/{id}` | – | cancela o chamado (204) |
-| GET | `/chamados/{id}/tarefas` | – | lista de tarefas |
-| POST | `/chamados/{id}/tarefas` | `descricao`, `prazo`, `responsavel_id` | tarefa criada |
-| GET | `/tarefas` | `responsavel_id`, `status` (opcionais) | lista de tarefas |
-| PATCH | `/tarefas/{id}` | `status` | tarefa atualizada |
-| GET | `/locais` | – | lista de `{ id, nome }` |
-| GET | `/usuarios` | – | lista de `{ id, nome, tipo }` |
-
-Formato dos objetos:
-
-```json
-// chamado
-{ "id": 1, "descricao": "...", "local_id": 1, "solicitante_id": 1, "responsavel_id": null,
-  "prioridade": "media", "status": "aberto", "data_abertura": "2026-11-14T10:30:00Z" }
-
-// tarefa
-{ "id": 1, "chamado_id": 1, "descricao": "...", "responsavel_id": 3,
-  "prazo": "2026-11-20", "status": "pendente" }
-```
-
-Erros: o front lê a mensagem de `{ "detail": "texto" }` (padrão do FastAPI) ou de uma lista `{ "detail": [{ "msg": "..." }] }` e a mostra ao usuário. Códigos esperados: `400` ou `422` para dado inválido, `404` para não encontrado e `409` para conflito de regra (transição de status inválida, chamado já assumido, tarefas pendentes).
-
-CORS: a API precisa liberar o endereço do front (variável `ALLOWED_ORIGINS`).
+Sem `VITE_API_URL` (ou com `VITE_USE_MOCK=true`), o front usa `mock.js`: os dados ficam no navegador e as regras são as mesmas da API, inclusive tarefas e relatórios. Serve para apresentar sem depender da API no ar.

@@ -1,0 +1,385 @@
+"""Testes dos endpoints da API de chamados de manutenção.
+
+Rodar, de dentro da pasta backend, com o banco local ligado:
+    python -m pytest -v
+"""
+
+from datetime import date, timedelta
+
+from conftest import SENHA_PADRAO
+
+ONTEM = (date.today() - timedelta(days=1)).isoformat()
+AMANHA = (date.today() + timedelta(days=1)).isoformat()
+
+
+# ---------------------------------------------------------------------------
+# Saúde, login e token
+# ---------------------------------------------------------------------------
+
+def test_health_responde(api):
+    resposta = api.get("/api/health")
+    assert resposta.status_code == 200
+
+
+def test_login_com_senha_certa_devolve_token(api):
+    resposta = api.post("/api/login", {"email": "maria@teste.com", "senha": SENHA_PADRAO})
+    corpo = resposta.get_json()
+    assert resposta.status_code == 200
+    assert corpo["token"]
+    assert corpo["usuario"]["tipo"] == "usuario"
+    assert "senha_hash" not in corpo["usuario"]
+
+
+def test_login_com_senha_errada_da_401(api):
+    resposta = api.post("/api/login", {"email": "maria@teste.com", "senha": "errada"})
+    assert resposta.status_code == 401
+
+
+def test_login_sem_campos_da_400(api):
+    assert api.post("/api/login", {"email": "maria@teste.com"}).status_code == 400
+
+
+def test_rota_protegida_sem_token_da_401(api):
+    assert api.get("/api/tickets").status_code == 401
+
+
+def test_token_invalido_da_401(api):
+    resposta = api.http.get("/api/tickets", headers={"Authorization": "Bearer abc.def.ghi"})
+    assert resposta.status_code == 401
+
+
+def test_rota_inexistente_devolve_json_404(api):
+    resposta = api.get("/api/nao-existe")
+    assert resposta.status_code == 404
+    assert "erro" in resposta.get_json()
+
+
+# ---------------------------------------------------------------------------
+# Chamados: cadastro e validação
+# ---------------------------------------------------------------------------
+
+def test_solicitante_vem_do_token_e_nao_do_corpo(api):
+    # Maria tenta abrir um chamado "em nome" do Carlos.
+    chamado_id = api.novo_chamado("maria", usuario_id=api.ids["carlos"])
+
+    detalhe = api.get(f"/api/tickets/{chamado_id}", "maria").get_json()
+    assert detalhe["usuario_id"] == api.ids["maria"]
+    assert detalhe["usuario_nome"] == "Maria Solicitante"
+    assert detalhe["categoria_nome"] == "Elétrica"
+    assert detalhe["status"] == "aberto"
+    assert detalhe["tecnico_id"] is None
+
+
+def test_lista_de_chamados_traz_nomes(api):
+    api.novo_chamado("maria")
+    lista = api.get("/api/tickets", "carlos").get_json()
+    assert len(lista) == 1
+    assert lista[0]["usuario"] == "Maria Solicitante"
+    assert lista[0]["categoria"] == "Elétrica"
+
+
+def test_cadastro_valida_campos(api):
+    base = {"titulo": "Porta", "descricao": "Emperrada", "categoria_id": 4}
+    assert api.post("/api/tickets", {**base, "titulo": "  "}, "maria").status_code == 400
+    assert api.post("/api/tickets", {**base, "prioridade": "altissima"}, "maria").status_code == 400
+    assert api.post("/api/tickets", {**base, "categoria_id": "abc"}, "maria").status_code == 400
+    assert api.post("/api/tickets", {**base, "categoria_id": 999}, "maria").status_code == 400
+
+
+def test_chamado_inexistente_da_404(api):
+    assert api.get("/api/tickets/999", "maria").status_code == 404
+    assert api.put("/api/tickets/999", {"status": "em_andamento"}, "tecnico").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Chamados: fluxo de status e permissões
+# ---------------------------------------------------------------------------
+
+def test_solicitante_nao_muda_status(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.mudar_status(chamado_id, "em_andamento", "maria")
+    assert resposta.status_code == 403
+
+
+def test_tecnico_que_inicia_vira_responsavel(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.mudar_status(chamado_id, "em_andamento", "tecnico")
+    chamado = resposta.get_json()["chamado"]
+
+    assert resposta.status_code == 200
+    assert chamado["status"] == "em_andamento"
+    assert chamado["tecnico_id"] == api.ids["tecnico"]
+    assert chamado["tecnico_nome"] == "João Técnico"
+
+
+def test_transicao_fora_do_fluxo_da_409(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.mudar_status(chamado_id, "fechado").status_code == 409
+    assert api.mudar_status(chamado_id, "resolvido").status_code == 409
+
+
+def test_status_invalido_da_400(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.mudar_status(chamado_id, "cancelado").status_code == 400
+
+
+def test_fluxo_completo_ate_fechar(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.mudar_status(chamado_id, "em_andamento").status_code == 200
+    assert api.mudar_status(chamado_id, "resolvido").status_code == 200
+    assert api.mudar_status(chamado_id, "fechado", "admin").status_code == 200
+    # Fechado é o fim: não volta para nenhum status.
+    assert api.mudar_status(chamado_id, "em_andamento").status_code == 409
+
+
+def test_resolvido_pode_ser_reaberto_e_mantem_tecnico(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento", "tecnico")
+    api.mudar_status(chamado_id, "resolvido", "tecnico")
+
+    resposta = api.mudar_status(chamado_id, "em_andamento", "tecnico2")
+    assert resposta.status_code == 200
+    assert resposta.get_json()["chamado"]["tecnico_id"] == api.ids["tecnico"]
+
+
+def test_nao_resolve_com_tarefa_pendente(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento")
+    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+
+    assert api.mudar_status(chamado_id, "resolvido").status_code == 409
+
+    api.put(f"/api/tasks/{tarefa_id}", {"status": "em_andamento"}, "tecnico")
+    api.put(f"/api/tasks/{tarefa_id}", {"status": "concluida"}, "tecnico")
+    assert api.mudar_status(chamado_id, "resolvido").status_code == 200
+
+
+def test_put_parcial_muda_so_o_campo_enviado(api):
+    chamado_id = api.novo_chamado("maria", prioridade="baixa")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"prioridade": "urgente"}, "tecnico")
+    chamado = resposta.get_json()["chamado"]
+
+    assert resposta.status_code == 200
+    assert chamado["prioridade"] == "urgente"
+    assert chamado["titulo"] == "Lâmpada queimada"
+    assert chamado["status"] == "aberto"
+
+
+def test_solicitante_edita_o_proprio_chamado_aberto(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"descricao": "Corredor do bloco B"}, "maria")
+    assert resposta.status_code == 200
+
+
+def test_solicitante_nao_edita_chamado_de_outro(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"titulo": "Outro"}, "carlos")
+    assert resposta.status_code == 403
+
+
+def test_solicitante_nao_edita_chamado_em_atendimento(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"titulo": "Outro"}, "maria")
+    assert resposta.status_code == 409
+
+
+# ---------------------------------------------------------------------------
+# Chamados: exclusão
+# ---------------------------------------------------------------------------
+
+def test_solicitante_nao_exclui(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.delete(f"/api/tickets/{chamado_id}", "maria").status_code == 403
+
+
+def test_chamado_com_comentario_nao_e_excluido(api):
+    chamado_id = api.novo_chamado("maria")
+    api.post(f"/api/tickets/{chamado_id}/comments", {"mensagem": "Alguma novidade?"}, "maria")
+    assert api.delete(f"/api/tickets/{chamado_id}", "tecnico").status_code == 409
+
+
+def test_exclusao_leva_as_tarefas_junto(api):
+    chamado_id = api.novo_chamado("maria")
+    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+
+    assert api.delete(f"/api/tickets/{chamado_id}", "admin").status_code == 200
+    assert api.get(f"/api/tickets/{chamado_id}", "admin").status_code == 404
+    assert api.get(f"/api/tasks/{tarefa_id}", "admin").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Comentários
+# ---------------------------------------------------------------------------
+
+def test_autor_do_comentario_vem_do_token(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.post(
+        f"/api/tickets/{chamado_id}/comments",
+        {"mensagem": "Vou olhar hoje", "usuario_id": api.ids["maria"]},
+        "tecnico",
+    )
+    assert resposta.status_code == 201
+
+    comentarios = api.get(f"/api/tickets/{chamado_id}/comments", "maria").get_json()
+    assert comentarios[0]["usuario"] == "João Técnico"
+    assert comentarios[0]["tipo_usuario"] == "tecnico"
+
+
+def test_comentario_vazio_da_400(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.post(f"/api/tickets/{chamado_id}/comments", {"mensagem": " "}, "maria").status_code == 400
+
+
+def test_comentario_em_chamado_inexistente_da_404(api):
+    assert api.post("/api/tickets/999/comments", {"mensagem": "Oi"}, "maria").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Tarefas
+# ---------------------------------------------------------------------------
+
+def test_solicitante_nao_cria_tarefa(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.nova_tarefa(chamado_id, "maria").status_code == 403
+
+
+def test_tarefa_sem_responsavel_usa_o_tecnico_do_chamado(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento", "tecnico")
+
+    resposta = api.nova_tarefa(chamado_id, "tecnico2")
+    tarefa = resposta.get_json()["tarefa"]
+
+    assert resposta.status_code == 201
+    assert tarefa["responsavel_id"] == api.ids["tecnico"]
+    assert tarefa["responsavel_nome"] == "João Técnico"
+    assert tarefa["status"] == "pendente"
+    assert tarefa["prazo"] == "2030-01-10"
+
+
+def test_tarefa_valida_campos(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.nova_tarefa(chamado_id, descricao="ab").status_code == 400
+    assert api.nova_tarefa(chamado_id, prazo="10/01/2030").status_code == 400
+    assert api.nova_tarefa(chamado_id, responsavel_id=api.ids["maria"]).status_code == 400
+
+
+def test_nao_cria_tarefa_em_chamado_resolvido(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento")
+    api.mudar_status(chamado_id, "resolvido")
+    assert api.nova_tarefa(chamado_id).status_code == 409
+
+
+def test_fluxo_de_status_da_tarefa(api):
+    chamado_id = api.novo_chamado("maria")
+    tarefa = api.nova_tarefa(chamado_id).get_json()["tarefa"]
+    rota = f"/api/tasks/{tarefa['id']}"
+
+    # Chamado ainda sem técnico: a tarefa não tem responsável.
+    assert tarefa["responsavel_id"] is None
+    assert api.put(rota, {"status": "em_andamento"}, "tecnico").status_code == 400
+
+    assert api.put(rota, {"responsavel_id": api.ids["tecnico2"]}, "tecnico").status_code == 200
+    assert api.put(rota, {"status": "concluida"}, "tecnico").status_code == 409  # pulou etapa
+    assert api.put(rota, {"status": "em_andamento"}, "tecnico").status_code == 200
+    assert api.put(rota, {"status": "concluida"}, "tecnico").status_code == 200
+    assert api.put(rota, {"status": "pendente"}, "tecnico").status_code == 409  # não volta
+
+
+def test_solicitante_ve_tarefas_do_chamado_mas_nao_altera(api):
+    chamado_id = api.novo_chamado("maria")
+    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+
+    assert len(api.get(f"/api/tickets/{chamado_id}/tasks", "maria").get_json()) == 1
+    assert api.put(f"/api/tasks/{tarefa_id}", {"descricao": "Outra coisa"}, "maria").status_code == 403
+    assert api.delete(f"/api/tasks/{tarefa_id}", "maria").status_code == 403
+
+
+def test_lista_de_tarefas_com_filtros(api):
+    chamado_id = api.novo_chamado("maria")
+    api.nova_tarefa(chamado_id, responsavel_id=api.ids["tecnico"], prazo=ONTEM)
+    api.nova_tarefa(chamado_id, responsavel_id=api.ids["tecnico2"], prazo=AMANHA)
+
+    do_joao = api.get("/api/tasks", "tecnico", {"responsavel_id": api.ids["tecnico"]}).get_json()
+    assert len(do_joao) == 1
+    assert do_joao[0]["atrasada"] is True
+
+    atrasadas = api.get("/api/tasks", "admin", {"atrasadas": "true"}).get_json()
+    assert [t["responsavel_id"] for t in atrasadas] == [api.ids["tecnico"]]
+
+    assert api.get("/api/tasks", "tecnico", {"status": "feita"}).status_code == 400
+    assert api.get("/api/tasks", "maria").status_code == 403
+
+
+def test_excluir_tarefa(api):
+    chamado_id = api.novo_chamado("maria")
+    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+    assert api.delete(f"/api/tasks/{tarefa_id}", "tecnico").status_code == 200
+    assert api.delete(f"/api/tasks/{tarefa_id}", "tecnico").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Relatórios
+# ---------------------------------------------------------------------------
+
+def test_relatorio_resumo(api):
+    primeiro = api.novo_chamado("maria", prioridade="alta")
+    api.novo_chamado("carlos", categoria_id=2)
+    api.mudar_status(primeiro, "em_andamento", "tecnico")
+    api.nova_tarefa(primeiro, prazo=ONTEM)
+
+    resumo = api.get("/api/reports/summary", "admin").get_json()
+
+    assert resumo["chamados_por_status"] == {"aberto": 1, "em_andamento": 1}
+    assert resumo["chamados_por_prioridade"] == {"alta": 1, "media": 1}
+    assert resumo["chamados_por_categoria"]["Elétrica"] == 1
+    assert resumo["chamados_por_categoria"]["Climatização"] == 0
+    assert resumo["tarefas_por_status"] == {"pendente": 1}
+
+    joao = next(t for t in resumo["carga_por_tecnico"] if t["id"] == api.ids["tecnico"])
+    assert joao == {
+        "id": api.ids["tecnico"],
+        "nome": "João Técnico",
+        "chamados_em_andamento": 1,
+        "tarefas_abertas": 1,
+        "tarefas_atrasadas": 1,
+    }
+
+
+def test_relatorio_de_tarefas_atrasadas(api):
+    chamado_id = api.novo_chamado("maria")
+    api.nova_tarefa(chamado_id, descricao="Atrasada", prazo=ONTEM)
+    api.nova_tarefa(chamado_id, descricao="No prazo", prazo=AMANHA)
+
+    atrasadas = api.get("/api/reports/overdue-tasks", "tecnico").get_json()
+    assert [t["descricao"] for t in atrasadas] == ["Atrasada"]
+
+
+def test_relatorios_so_para_equipe_tecnica(api):
+    assert api.get("/api/reports/summary", "maria").status_code == 403
+    assert api.get("/api/reports/overdue-tasks", "maria").status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Usuários
+# ---------------------------------------------------------------------------
+
+def test_so_admin_lista_e_cria_usuarios(api):
+    assert api.get("/api/users", "tecnico").status_code == 403
+    novo = {"nome": "Novo", "email": "novo@teste.com", "senha": "123456", "tipo": "tecnico"}
+    assert api.post("/api/users", novo, "tecnico").status_code == 403
+    assert api.post("/api/users", novo, "admin").status_code == 201
+
+
+def test_email_repetido_da_409(api):
+    repetido = {"nome": "Outra Maria", "email": "maria@teste.com", "senha": "123456"}
+    assert api.post("/api/users", repetido, "admin").status_code == 409
+
+
+def test_lista_de_tecnicos_para_qualquer_logado(api):
+    tecnicos = api.get("/api/users/technicians", "maria").get_json()
+    assert {t["tipo"] for t in tecnicos} == {"tecnico", "admin"}
+    assert len(tecnicos) == 3
+    assert "email" not in tecnicos[0]

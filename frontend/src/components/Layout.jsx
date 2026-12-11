@@ -1,11 +1,13 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useApp } from "../AppContext.jsx";
 import { modoDemonstracao, reiniciarDemonstracao } from "../api/index.js";
-import { TIPO_USUARIO } from "../constants.js";
+import { TIPO_USUARIO, podeAtender } from "../constants.js";
 import { Carregando, Erro } from "./Feedback.jsx";
 
 export default function Layout() {
-  const { usuarios, usuarioAtual, trocarUsuario, carregando, erro, recarregar } = useApp();
+  const { logado, sair, recursos, usuarios, usuarioAtual, trocarUsuarioDemo, carregando, erro, recarregar } = useApp();
+
+  if (!logado) return <Navigate to="/login" replace />;
 
   return (
     <>
@@ -34,23 +36,36 @@ export default function Layout() {
 
           <nav className="menu" aria-label="Principal">
             <NavLink to="/chamados">Chamados</NavLink>
-            <NavLink to="/tarefas">Tarefas</NavLink>
+            {recursos.tarefas && podeAtender(usuarioAtual) && <NavLink to="/tarefas">Tarefas</NavLink>}
+            {podeAtender(usuarioAtual) && <NavLink to="/relatorios">Relatórios</NavLink>}
+            {usuarioAtual?.tipo === "admin" && <NavLink to="/usuarios">Usuários</NavLink>}
           </nav>
 
-          <label className="usuario">
-            <span>Você é</span>
-            <select
-              value={usuarioAtual?.id ?? ""}
-              onChange={(e) => trocarUsuario(Number(e.target.value))}
-              disabled={usuarios.length === 0}
-            >
-              {usuarios.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nome} ({TIPO_USUARIO[u.tipo] ?? u.tipo})
-                </option>
-              ))}
-            </select>
-          </label>
+          {modoDemonstracao ? (
+            <label className="usuario">
+              <span>Você é</span>
+              <select
+                value={usuarioAtual?.id ?? ""}
+                onChange={(e) => trocarUsuarioDemo(Number(e.target.value))}
+                disabled={usuarios.length === 0}
+              >
+                {usuarios.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome} ({TIPO_USUARIO[u.tipo] ?? u.tipo})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="usuario">
+              <span>
+                {usuarioAtual?.nome} ({TIPO_USUARIO[usuarioAtual?.tipo] ?? usuarioAtual?.tipo})
+              </span>
+              <button type="button" className="btn btn--pequeno" onClick={sair}>
+                Sair
+              </button>
+            </div>
+          )}
         </div>
       </header>
 

@@ -4,7 +4,7 @@ import { api } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
 import { Atrasada, StatusTarefa } from "../components/Badge.jsx";
 import { Carregando, Erro, Vazio } from "../components/Feedback.jsx";
-import { formatarData, tarefaAtrasada } from "../constants.js";
+import { formatarData, podeAtender, tarefaAtrasada } from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 const ABAS = [
@@ -20,23 +20,34 @@ function abaDaTarefa(t) {
 }
 
 export default function MinhasTarefas() {
-  const { usuarioAtual, nomeLocal } = useApp();
+  const { recursos, usuarioAtual } = useApp();
   const [aba, setAba] = useState("pendente");
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
   const tarefas = useAsync(
-    () => (usuarioAtual ? api.listTarefas({ responsavel_id: usuarioAtual.id }) : Promise.resolve([])),
+    // Só a equipe técnica tem tarefas (a API recusa a lista para solicitantes).
+    () =>
+      recursos.tarefas && podeAtender(usuarioAtual)
+        ? api.listTarefas({ responsavel_id: usuarioAtual.id })
+        : Promise.resolve([]),
     [usuarioAtual?.id],
   );
-  const chamados = useAsync(() => api.listChamados({}), []);
+  const chamados = useAsync(() => (recursos.tarefas ? api.listChamados() : Promise.resolve([])), []);
+
+  if (!recursos.tarefas) {
+    return (
+      <section>
+        <h1>Minhas tarefas</h1>
+        <p className="aviso">As tarefas não estão disponíveis nesta versão da API.</p>
+      </section>
+    );
+  }
 
   const chamadoPorId = Object.fromEntries((chamados.dados ?? []).map((c) => [c.id, c]));
   const minhas = tarefas.dados ?? [];
   const contagem = Object.fromEntries(ABAS.map((a) => [a.id, minhas.filter((t) => abaDaTarefa(t) === a.id).length]));
-  const visiveis = minhas
-    .filter((t) => abaDaTarefa(t) === aba)
-    .sort((a, b) => a.prazo.localeCompare(b.prazo));
+  const visiveis = minhas.filter((t) => abaDaTarefa(t) === aba).sort((a, b) => a.prazo.localeCompare(b.prazo));
 
   async function mudar(tarefa, status) {
     setErroAcao(null);
@@ -58,8 +69,8 @@ export default function MinhasTarefas() {
         {usuarioAtual && <span className="dica">Mostrando as tarefas de {usuarioAtual.nome}</span>}
       </div>
 
-      {usuarioAtual?.tipo !== "tecnico" && (
-        <p className="aviso">Tarefas são atribuídas a técnicos. Escolha um técnico no seletor do topo para ver as dele.</p>
+      {!podeAtender(usuarioAtual) && (
+        <p className="aviso">Tarefas são atribuídas à equipe técnica. No modo demonstração, escolha um técnico no seletor do topo.</p>
       )}
 
       <div className="abas" role="tablist" aria-label="Situação das tarefas">
@@ -92,7 +103,7 @@ export default function MinhasTarefas() {
                 <strong>{t.descricao}</strong>
                 <span className="dica">
                   <Link to={`/chamados/${t.chamado_id}`}>Chamado #{t.chamado_id}</Link>
-                  {ch ? ` · ${nomeLocal(ch.local_id)}` : ""}
+                  {ch ? ` · ${ch.titulo}` : ""}
                 </span>
                 <span className={atrasada ? "prazo prazo--atrasado" : "prazo"}>Prazo: {formatarData(t.prazo)}</span>
               </div>

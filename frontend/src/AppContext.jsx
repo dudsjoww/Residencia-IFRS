@@ -1,74 +1,134 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { api } from "./api/index.js";
+import { api, configurarSessao, modoDemonstracao } from "./api/index.js";
 
 const Contexto = createContext(null);
-const CHAVE_USUARIO = "usuario-atual";
+const CHAVE_SESSAO = "sessao";
+const CHAVE_USUARIO_DEMO = "usuario-atual";
 
-// Guarda o que várias telas precisam: lista de locais, lista de usuários e
-// "quem está usando o sistema". O MVP não tem login, então o usuário atual é
-// escolhido num seletor no topo da página.
+function lerJSON(chave) {
+  try {
+    return JSON.parse(localStorage.getItem(chave));
+  } catch {
+    return null;
+  }
+}
+
+function gravar(chave, valor) {
+  try {
+    if (valor == null) localStorage.removeItem(chave);
+    else localStorage.setItem(chave, typeof valor === "string" ? valor : JSON.stringify(valor));
+  } catch {
+    /* ignora */
+  }
+}
+
+// Guarda o que várias telas precisam: categorias, usuários e quem está usando.
+// Com a API real, "quem está usando" vem do login (token JWT). No modo
+// demonstração não há login: o usuário é escolhido num seletor no topo.
 export function AppProvider({ children }) {
-  const [locais, setLocais] = useState([]);
+  const [sessao, setSessao] = useState(() => {
+    if (modoDemonstracao) return null;
+    const salva = lerJSON(CHAVE_SESSAO);
+    configurarSessao({ token: salva?.token });
+    return salva;
+  });
+  const [usuarioDemoId, setUsuarioDemoId] = useState(() => Number(lerJSON(CHAVE_USUARIO_DEMO)) || null);
+  const [categorias, setCategorias] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
-  const [usuarioId, setUsuarioId] = useState(() => {
-    try {
-      return Number(localStorage.getItem(CHAVE_USUARIO)) || null;
-    } catch {
-      return null;
-    }
-  });
+
+  const sair = useCallback(() => {
+    configurarSessao({ token: null });
+    gravar(CHAVE_SESSAO, null);
+    setSessao(null);
+  }, []);
+
+  // Se a API responder 401 (token vencido), a sessão é encerrada.
+  useEffect(() => {
+    configurarSessao({ token: sessao?.token, aoNaoAutorizado: sair });
+  }, [sessao, sair]);
+
+  const entrar = useCallback(async (email, senha) => {
+    const resposta = await api.login(email, senha);
+    const nova = { token: resposta.token, usuario: resposta.usuario };
+    configurarSessao({ token: nova.token });
+    gravar(CHAVE_SESSAO, nova);
+    setSessao(nova);
+  }, []);
+
+  const logado = modoDemonstracao || Boolean(sessao?.token);
+  // Na API real só o administrador lista todos os usuários; os demais
+  // recebem só a equipe técnica (para nomes e para escolher responsáveis).
+  const listaCompleta = modoDemonstracao || sessao?.usuario?.tipo === "admin";
 
   const carregar = useCallback(async () => {
+    if (!logado) {
+      setCarregando(false);
+      return;
+    }
     setCarregando(true);
     setErro(null);
     try {
-      const [listaLocais, listaUsuarios] = await Promise.all([api.listLocais(), api.listUsuarios()]);
-      setLocais(listaLocais);
+      const [listaCategorias, listaUsuarios] = await Promise.all([
+        api.listCategorias(),
+        (listaCompleta ? api.listUsuarios() : api.listTecnicos()).catch((e) =>
+          e.status === 403 ? [] : Promise.reject(e),
+        ),
+      ]);
+      setCategorias(listaCategorias);
       setUsuarios(listaUsuarios);
     } catch (e) {
       setErro(e.message);
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [logado, listaCompleta]);
 
   useEffect(() => {
     carregar();
   }, [carregar]);
 
-  const usuarioAtual =
-    usuarios.find((u) => u.id === usuarioId) ??
-    usuarios.find((u) => u.tipo === "solicitante") ??
-    usuarios[0] ??
-    null;
+  // Atualiza só a lista de usuários, sem esconder a tela atual (usado após cadastrar).
+  const atualizarUsuarios = useCallback(async () => {
+    setUsuarios(await api.listUsuarios());
+  }, []);
 
-  const trocarUsuario = (id) => {
-    setUsuarioId(id);
-    try {
-      localStorage.setItem(CHAVE_USUARIO, String(id));
-    } catch {
-      /* ignora */
-    }
+  const usuarioAtual = modoDemonstracao
+    ? usuarios.find((u) => u.id === usuarioDemoId) ?? usuarios[0] ?? null
+    : sessao?.usuario ?? null;
+
+  const trocarUsuarioDemo = (id) => {
+    setUsuarioDemoId(id);
+    gravar(CHAVE_USUARIO_DEMO, String(id));
   };
 
   const valor = useMemo(
     () => ({
-      locais,
+      recursos: api.recursos,
+      logado,
+      entrar,
+      sair,
+      categorias,
       usuarios,
-      tecnicos: usuarios.filter((u) => u.tipo === "tecnico"),
-      solicitantes: usuarios.filter((u) => u.tipo === "solicitante"),
+      tecnicos: usuarios.filter((u) => u.tipo === "tecnico" || u.tipo === "admin"),
       usuarioAtual,
-      trocarUsuario,
-      nomeLocal: (id) => locais.find((l) => l.id === id)?.nome ?? "—",
-      nomeUsuario: (id) => usuarios.find((u) => u.id === id)?.nome ?? "—",
+      trocarUsuarioDemo,
+      nomeCategoria: (id) => categorias.find((c) => c.id === id)?.nome ?? "—",
+      nomeUsuario: (id) => {
+        if (id == null) return "—";
+        const achado = usuarios.find((u) => u.id === id);
+        if (achado) return achado.nome;
+        if (usuarioAtual?.id === id) return usuarioAtual.nome;
+        return `Usuário nº ${id}`;
+      },
       carregando,
       erro,
       recarregar: carregar,
+      atualizarUsuarios,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locais, usuarios, usuarioAtual, carregando, erro, carregar],
+    [logado, categorias, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
