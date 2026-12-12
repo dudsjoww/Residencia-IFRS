@@ -404,13 +404,13 @@ legend {
 }
 .grade-detalhe {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 1rem;
   margin-bottom: 1rem;
 }
 .info {
   display: grid;
-  grid-template-columns: 9rem 1fr;
+  grid-template-columns: 9rem minmax(0, 1fr);
   gap: 0.5rem 1rem;
   margin: 0;
 }
@@ -564,15 +564,27 @@ legend {
   margin: 0;
 }
 
+/* Texto digitado sem espaços quebra a linha em vez de esticar a página. */
+.cabecalho h1,
+.info dd,
+.descricao,
+.comentario {
+  overflow-wrap: anywhere;
+}
+.tabela td {
+  max-width: 24rem;
+  overflow-wrap: break-word;
+}
+
 /* ---------- telas pequenas ---------- */
 @media (max-width: 720px) {
   .grade-detalhe,
   .formulario__linha,
   .formulario__linha--tres {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .info {
-    grid-template-columns: 7rem 1fr;
+    grid-template-columns: 7rem minmax(0, 1fr);
   }
   .topo__conteudo {
     gap: 0.75rem;
