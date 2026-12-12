@@ -154,16 +154,19 @@ export const mockApi = {
     const c = achar(banco.chamados, id);
     if (!c) return falhar("Chamado nao encontrado", 404);
 
+    let tecnicoId = c.tecnico_id;
+    if (mudancas.tecnico_id !== undefined && mudancas.tecnico_id !== c.tecnico_id) {
+      if (c.status === "fechado") return falhar("Não é possível mudar o técnico de um chamado fechado.", 409);
+      const tecnico = achar(banco.usuarios, mudancas.tecnico_id);
+      if (!tecnico || (tecnico.tipo !== "tecnico" && tecnico.tipo !== "admin")) {
+        return falhar("O técnico do chamado deve ser um técnico ou administrador.", 400);
+      }
+      tecnicoId = tecnico.id;
+    }
+
     if (mudancas.status && mudancas.status !== c.status) {
       if (!(TRANSICOES[c.status] ?? []).includes(mudancas.status)) {
         return falhar(`Mudança de status não permitida: ${c.status} → ${mudancas.status}.`, 409);
-      }
-      if (mudancas.status === "em_andamento" && c.status === "aberto") {
-        const tecnico = achar(banco.usuarios, mudancas.tecnico_id);
-        if (!tecnico || (tecnico.tipo !== "tecnico" && tecnico.tipo !== "admin")) {
-          return falhar("Só técnicos ou administradores podem iniciar o atendimento.", 403);
-        }
-        c.tecnico_id = tecnico.id;
       }
       if (mudancas.status === "resolvido") {
         const pendentes = banco.tarefas.filter((t) => t.chamado_id === c.id && t.status !== "concluida");
@@ -173,6 +176,7 @@ export const mockApi = {
       }
       c.status = mudancas.status;
     }
+    c.tecnico_id = tecnicoId;
     for (const campo of ["titulo", "descricao", "prioridade", "categoria_id"]) {
       if (mudancas[campo] !== undefined) c[campo] = mudancas[campo];
     }

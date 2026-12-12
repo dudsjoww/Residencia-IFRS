@@ -88,13 +88,9 @@ export const realApi = {
     const resposta = await request("/tickets", { method: "POST", body: dados });
     return { id: resposta.id };
   },
-  // O PUT aceita só os campos que mudaram. O técnico que assume e o
-  // solicitante vêm do token, então tecnico_id e usuario_id não são enviados.
-  updateChamado: async (id, mudancas) => {
-    const { tecnico_id: _tecnico, usuario_id: _usuario, ...campos } = mudancas;
-    const resposta = await request(`/tickets/${id}`, { method: "PUT", body: campos });
-    return resposta.chamado;
-  },
+  // O PUT aceita só os campos que mudaram (status, tecnico_id, titulo...).
+  updateChamado: async (id, mudancas) =>
+    (await request(`/tickets/${id}`, { method: "PUT", body: mudancas })).chamado,
   deleteChamado: (id) => request(`/tickets/${id}`, { method: "DELETE" }),
 
   listComentarios: async (id) => (await request(`/tickets/${id}/comments`)).map(normalizarComentario),

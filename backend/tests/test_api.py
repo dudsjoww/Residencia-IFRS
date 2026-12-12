@@ -142,6 +142,49 @@ def test_resolvido_pode_ser_reaberto_e_mantem_tecnico(api):
     assert resposta.get_json()["chamado"]["tecnico_id"] == api.ids["tecnico"]
 
 
+def test_equipe_reatribui_o_tecnico_do_chamado(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento", "tecnico")
+
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"tecnico_id": api.ids["tecnico2"]}, "admin")
+    assert resposta.status_code == 200
+    chamado = api.get(f"/api/tickets/{chamado_id}", "maria").get_json()
+    assert chamado["tecnico_id"] == api.ids["tecnico2"]
+    assert chamado["tecnico_nome"] == "Rita Técnica"
+    assert chamado["status"] == "em_andamento"
+
+
+def test_tecnico_escolhido_antes_e_mantido_ao_iniciar(api):
+    chamado_id = api.novo_chamado("maria")
+    api.put(f"/api/tickets/{chamado_id}", {"tecnico_id": api.ids["tecnico2"]}, "admin")
+
+    resposta = api.mudar_status(chamado_id, "em_andamento", "tecnico")
+    assert resposta.status_code == 200
+    assert resposta.get_json()["chamado"]["tecnico_id"] == api.ids["tecnico2"]
+
+
+def test_solicitante_nao_muda_o_tecnico(api):
+    chamado_id = api.novo_chamado("maria")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"tecnico_id": api.ids["tecnico"]}, "maria")
+    assert resposta.status_code == 403
+
+
+def test_tecnico_do_chamado_precisa_ser_da_equipe(api):
+    chamado_id = api.novo_chamado("maria")
+    for invalido in (api.ids["carlos"], 99999, "abc", None):
+        resposta = api.put(f"/api/tickets/{chamado_id}", {"tecnico_id": invalido}, "admin")
+        assert resposta.status_code == 400, invalido
+
+
+def test_chamado_fechado_nao_muda_de_tecnico(api):
+    chamado_id = api.novo_chamado("maria")
+    for status in ("em_andamento", "resolvido", "fechado"):
+        api.mudar_status(chamado_id, status, "tecnico")
+
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"tecnico_id": api.ids["tecnico2"]}, "admin")
+    assert resposta.status_code == 409
+
+
 def test_nao_resolve_com_tarefa_pendente(api):
     chamado_id = api.novo_chamado("maria")
     api.mudar_status(chamado_id, "em_andamento")

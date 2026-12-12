@@ -69,7 +69,7 @@ Todas, menos `health` e `login`, precisam do token. "Equipe técnica" = usuário
 | GET | `/api/tickets` | Logado | Lista os chamados (com nome do solicitante e da categoria) |
 | GET | `/api/tickets/<id>` | Logado | Detalhe do chamado, com nomes do solicitante, do técnico e da categoria |
 | POST | `/api/tickets` | Logado | Abre um chamado: `titulo`, `descricao`, `categoria_id` e `prioridade` (opcional). O solicitante é quem está logado |
-| PUT | `/api/tickets/<id>` | Logado (veja as regras) | Envie só os campos que mudam: `titulo`, `descricao`, `prioridade`, `status`, `categoria_id` |
+| PUT | `/api/tickets/<id>` | Logado (veja as regras) | Envie só os campos que mudam: `titulo`, `descricao`, `prioridade`, `status`, `categoria_id`, `tecnico_id` |
 | DELETE | `/api/tickets/<id>` | Equipe técnica | Exclui um chamado sem comentários (as tarefas saem junto) |
 | GET / POST | `/api/tickets/<id>/comments` | Logado | Lista e cria comentários (`mensagem`). O autor é quem está logado |
 | GET | `/api/tickets/<id>/tasks` | Logado | Tarefas do chamado |
@@ -92,7 +92,7 @@ Erros vêm sempre como `{"erro": "texto"}`: **400** dado inválido, **401** sem 
 
 1. **Fluxo do chamado:** `aberto → em_andamento → resolvido → fechado`. De `resolvido` dá para reabrir (`em_andamento`). Pular etapas dá 409.
 2. **Só a equipe técnica muda o status** e exclui chamados.
-3. **Quem inicia o atendimento vira o técnico do chamado** (`tecnico_id`).
+3. **Quem inicia o atendimento vira o técnico do chamado** (`tecnico_id`), se ninguém foi escolhido antes. A equipe técnica pode trocar o técnico enquanto o chamado não estiver fechado.
 4. **Só resolve com todas as tarefas concluídas.**
 5. **O solicitante edita só os próprios chamados e só enquanto estão abertos.**
 6. **Chamado com comentários não é excluído** (o histórico fica).
@@ -102,7 +102,7 @@ Erros vêm sempre como `{"erro": "texto"}`: **400** dado inválido, **401** sem 
 
 ## Testes automatizados
 
-São 42 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
+São 47 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
 
 Com o banco local do projeto ligado (`iniciar_banco.bat`), na pasta `backend`:
 

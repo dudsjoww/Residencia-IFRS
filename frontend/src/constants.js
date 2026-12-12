@@ -30,7 +30,7 @@ export const PROXIMOS_STATUS = {
   aberto: [{ para: "em_andamento", rotulo: "Iniciar atendimento", primario: true }],
   em_andamento: [{ para: "resolvido", rotulo: "Marcar como resolvido", primario: true }],
   resolvido: [
-    { para: "fechado", rotulo: "Fechar chamado", primario: true },
+    { para: "fechado", rotulo: "Finalizar chamado", primario: true },
     { para: "em_andamento", rotulo: "Reabrir atendimento" },
   ],
   fechado: [],

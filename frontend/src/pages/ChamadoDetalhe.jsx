@@ -19,6 +19,7 @@ export default function ChamadoDetalhe() {
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [novoComentario, setNovoComentario] = useState("");
+  const [novoTecnico, setNovoTecnico] = useState("");
   const [novaTarefa, setNovaTarefa] = useState({ descricao: "", prazo: "", responsavel_id: "" });
 
   // Roda uma ação, mostra o erro da API (se houver) e recarrega os dados.
@@ -53,7 +54,28 @@ export default function ChamadoDetalhe() {
   // A API real já devolve os nomes; no modo demonstração eles vêm da lista de usuários.
   const nomeTecnico = c.tecnico_id ? (c.tecnico_nome ?? nomeUsuario(c.tecnico_id)) : null;
 
-  const mudarStatus = (para) => executar(() => api.updateChamado(c.id, { status: para, tecnico_id: usuarioAtual.id }));
+  // Quem inicia o atendimento assume o chamado, se ninguém foi escolhido antes.
+  const mudarStatus = (para) =>
+    executar(() =>
+      api.updateChamado(c.id, c.tecnico_id ? { status: para } : { status: para, tecnico_id: usuarioAtual.id }),
+    );
+
+  // Finalizar direto do atendimento: passa por "resolvido" e já fecha.
+  const finalizar = () => {
+    if (!window.confirm("Finalizar este chamado? Depois de fechado ele não pode ser reaberto.")) return;
+    executar(async () => {
+      await api.updateChamado(c.id, { status: "resolvido" });
+      await api.updateChamado(c.id, { status: "fechado" });
+    });
+  };
+
+  const trocarTecnico = (e) => {
+    e.preventDefault();
+    executar(async () => {
+      await api.updateChamado(c.id, { tecnico_id: Number(novoTecnico) });
+      setNovoTecnico("");
+    });
+  };
 
   const excluir = () => {
     if (!window.confirm("Excluir este chamado? Essa ação não pode ser desfeita.")) return;
@@ -139,6 +161,13 @@ export default function ChamadoDetalhe() {
             );
           })}
 
+          {c.status === "em_andamento" && (
+            <button type="button" className="btn btn--bloco" disabled={!atende || ocupado || pendentes > 0} onClick={finalizar}>
+              Finalizar chamado
+            </button>
+          )}
+          {c.status === "aberto" && atende && <p className="dica">Inicie o atendimento para poder finalizar o chamado.</p>}
+
           {proximos.length > 0 && !atende && (
             <p className="dica">
               Só técnicos e administradores mudam o status.{" "}
@@ -147,8 +176,29 @@ export default function ChamadoDetalhe() {
           )}
           {proximos.some((p) => p.para === "resolvido") && pendentes > 0 && (
             <p className="dica">
-              {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para resolver o chamado.
+              {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para resolver ou finalizar o chamado.
             </p>
+          )}
+
+          {atende && c.status !== "fechado" && (
+            <form className="troca-tecnico" onSubmit={trocarTecnico}>
+              <label>
+                {c.tecnico_id ? "Trocar técnico responsável" : "Escolher técnico responsável"}
+                <select value={novoTecnico} onChange={(e) => setNovoTecnico(e.target.value)}>
+                  <option value="">Selecione…</option>
+                  {tecnicos
+                    .filter((u) => u.id !== c.tecnico_id)
+                    .map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nome}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button type="submit" className="btn btn--bloco" disabled={ocupado || !novoTecnico}>
+                {c.tecnico_id ? "Reatribuir" : "Atribuir"}
+              </button>
+            </form>
           )}
 
           {atende &&

@@ -62,7 +62,7 @@ src/
 | GET | `/api/tickets` | Lista (já vem com nome do solicitante e da categoria) |
 | GET | `/api/tickets/<id>` | Detalhe (com nomes do solicitante, do técnico e da categoria) |
 | POST | `/api/tickets` | Abrir chamado |
-| PUT | `/api/tickets/<id>` | Mudar status (envia só o campo que muda) |
+| PUT | `/api/tickets/<id>` | Mudar status ou técnico (envia só o campo que muda) |
 | DELETE | `/api/tickets/<id>` | Excluir |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários |
 | GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |

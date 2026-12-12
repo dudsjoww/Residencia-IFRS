@@ -1,9 +1,9 @@
 import os
+from datetime import date, datetime, timedelta, timezone
+
 import bcrypt
 import jwt
 import psycopg2
-
-from datetime import date, datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -36,50 +36,42 @@ from db import (
     relatorio_chamados_por_prioridade,
     relatorio_chamados_por_categoria,
     relatorio_tarefas_por_status,
-    relatorio_carga_por_tecnico
+    relatorio_carga_por_tecnico,
 )
+
+
 def token_obrigatorio(funcao):
     @wraps(funcao)
     def decorador(*args, **kwargs):
         autorizacao = request.headers.get("Authorization")
 
         if not autorizacao:
-            return jsonify({
-                "erro": "Token nao informado"
-            }), 401
+            return jsonify({"erro": "Token nao informado"}), 401
 
         partes = autorizacao.split()
 
         if len(partes) != 2 or partes[0].lower() != "bearer":
-            return jsonify({
-                "erro": "Formato do token invalido"
-            }), 401
+            return jsonify({"erro": "Formato do token invalido"}), 401
 
         token = partes[1]
         chave = os.getenv("JWT_SECRET_KEY")
 
         try:
-            dados = jwt.decode(
-                token,
-                chave,
-                algorithms=["HS256"]
-            )
+            dados = jwt.decode(token, chave, algorithms=["HS256"])
 
             request.usuario = dados
 
         except jwt.ExpiredSignatureError:
-            return jsonify({
-                "erro": "Token expirado"
-            }), 401
+            return jsonify({"erro": "Token expirado"}), 401
 
         except jwt.InvalidTokenError:
-            return jsonify({
-                "erro": "Token invalido"
-            }), 401
+            return jsonify({"erro": "Token invalido"}), 401
 
         return funcao(*args, **kwargs)
+
     return decorador
-    
+
+
 def tipo_obrigatorio(*tipos_permitidos):
     def decorador(funcao):
         @wraps(funcao)
@@ -88,15 +80,16 @@ def tipo_obrigatorio(*tipos_permitidos):
             usuario = getattr(request, "usuario", {})
 
             if usuario.get("tipo") not in tipos_permitidos:
-                return jsonify({
-                    "erro": "Voce nao tem permissao para esta operacao"
-                }), 403
+                return jsonify(
+                    {"erro": "Voce nao tem permissao para esta operacao"}
+                ), 403
 
             return funcao(*args, **kwargs)
 
         return verificar_permissao
-    
+
     return decorador
+
 
 app = Flask(__name__)
 
@@ -105,20 +98,12 @@ app = Flask(__name__)
 origens_permitidas = [
     origem.strip()
     for origem in os.getenv(
-        "FRONTEND_URL",
-        "http://localhost:5173,http://localhost:5500"
+        "FRONTEND_URL", "http://localhost:5173,http://localhost:5500"
     ).split(",")
     if origem.strip()
 ]
 
-CORS(
-    app,
-    resources={
-        r"/api/*": {
-            "origins": origens_permitidas
-        }
-    }
-)
+CORS(app, resources={r"/api/*": {"origins": origens_permitidas}})
 
 
 # ---------------------------------------------------------------------------
@@ -132,14 +117,14 @@ TRANSICOES_CHAMADO = {
     "aberto": ["em_andamento"],
     "em_andamento": ["resolvido"],
     "resolvido": ["fechado", "em_andamento"],
-    "fechado": []
+    "fechado": [],
 }
 
 # Para cada status da tarefa, os proximos status permitidos.
 TRANSICOES_TAREFA = {
     "pendente": ["em_andamento"],
     "em_andamento": ["concluida"],
-    "concluida": []
+    "concluida": [],
 }
 
 
@@ -191,7 +176,7 @@ def chamado_para_json(chamado):
         "data_criacao": chamado[8],
         "usuario_nome": chamado[9],
         "tecnico_nome": chamado[10],
-        "categoria_nome": chamado[11]
+        "categoria_nome": chamado[11],
     }
 
 
@@ -206,12 +191,12 @@ def tarefa_para_json(tarefa):
         "prazo": tarefa[6].isoformat(),
         "status": tarefa[7],
         "data_criacao": tarefa[8],
-        "atrasada": tarefa[9]
+        "atrasada": tarefa[9],
     }
 
 
 def validar_responsavel(responsavel_id):
-    # O responsavel por uma tarefa precisa ser tecnico ou administrador.
+    # O responsavel por um chamado ou tarefa precisa ser tecnico ou administrador.
     usuario = buscar_usuario(responsavel_id)
     return usuario is not None and usuario[2] in ["tecnico", "admin"]
 
@@ -228,9 +213,7 @@ def metodo_nao_permitido(_erro):
 
 @app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({
-        "mensagem": "API IF sul funcionando!"
-    })
+    return jsonify({"mensagem": "API IF sul funcionando!"})
 
 
 @app.route("/api/tickets", methods=["GET"])
@@ -241,16 +224,18 @@ def obter_chamados():
     resultado = []
 
     for chamado in chamados:
-        resultado.append({
-            "id": chamado[0],
-            "titulo": chamado[1],
-            "descricao": chamado[2],
-            "prioridade": chamado[3],
-            "status": chamado[4],
-            "usuario": chamado[5],
-            "categoria": chamado[6],
-            "data_criacao": chamado[7]
-        })
+        resultado.append(
+            {
+                "id": chamado[0],
+                "titulo": chamado[1],
+                "descricao": chamado[2],
+                "prioridade": chamado[3],
+                "status": chamado[4],
+                "usuario": chamado[5],
+                "categoria": chamado[6],
+                "data_criacao": chamado[7],
+            }
+        )
 
     return jsonify(resultado), 200
 
@@ -261,9 +246,7 @@ def obter_chamado(ticket_id):
     chamado = buscar_chamado(ticket_id)
 
     if chamado is None:
-        return jsonify({
-            "erro": "Chamado nao encontrado"
-        }), 404
+        return jsonify({"erro": "Chamado nao encontrado"}), 404
 
     return jsonify(chamado_para_json(chamado)), 200
 
@@ -294,17 +277,12 @@ def cadastrar_chamado():
         # O solicitante e sempre quem esta logado (vem do token),
         # nunca um id enviado no corpo da requisicao.
         chamado_id = criar_chamado(
-            titulo,
-            descricao,
-            prioridade,
-            usuario_logado_id(),
-            categoria_id
+            titulo, descricao, prioridade, usuario_logado_id(), categoria_id
         )
 
-        return jsonify({
-            "mensagem": "Chamado cadastrado com sucesso",
-            "id": chamado_id
-        }), 201
+        return jsonify(
+            {"mensagem": "Chamado cadastrado com sucesso", "id": chamado_id}
+        ), 201
 
     except psycopg2.errors.ForeignKeyViolation:
         return erro("Categoria nao encontrada", 400)
@@ -323,63 +301,51 @@ def login():
     senha = dados.get("senha")
 
     if not email or not senha:
-        return jsonify({
-            "erro": "Email e senha sao obrigatorios"
-        }), 400
+        return jsonify({"erro": "Email e senha sao obrigatorios"}), 400
 
     chave = os.getenv("JWT_SECRET_KEY")
 
     if not chave:
-        return jsonify({
-            "erro": "Configuracao de autenticacao ausente"
-        }), 500
+        return jsonify({"erro": "Configuracao de autenticacao ausente"}), 500
 
     try:
         usuario = buscar_usuario_por_email(email)
 
         if usuario is None:
-            return jsonify({
-                "erro": "Email ou senha incorretos"
-            }), 401
+            return jsonify({"erro": "Email ou senha incorretos"}), 401
 
         senha_correta = bcrypt.checkpw(
-            senha.encode("utf-8"),
-            usuario[3].encode("utf-8")
+            senha.encode("utf-8"), usuario[3].encode("utf-8")
         )
 
         if not senha_correta:
-            return jsonify({
-                "erro": "Email ou senha incorretos"
-            }), 401
+            return jsonify({"erro": "Email ou senha incorretos"}), 401
 
         payload = {
             "usuario_id": usuario[0],
             "tipo": usuario[4],
-            "exp": datetime.now(timezone.utc) + timedelta(hours=2)
+            "exp": datetime.now(timezone.utc) + timedelta(hours=2),
         }
 
-        token = jwt.encode(
-            payload,
-            chave,
-            algorithm="HS256"
-        )
+        token = jwt.encode(payload, chave, algorithm="HS256")
 
-        return jsonify({
-            "mensagem": "Login realizado com sucesso",
-            "token": token,
-            "usuario": {
-                "id": usuario[0],
-                "nome": usuario[1],
-                "email": usuario[2],
-                "tipo": usuario[4]
+        return jsonify(
+            {
+                "mensagem": "Login realizado com sucesso",
+                "token": token,
+                "usuario": {
+                    "id": usuario[0],
+                    "nome": usuario[1],
+                    "email": usuario[2],
+                    "tipo": usuario[4],
+                },
             }
-        }), 200
+        ), 200
 
     except Exception:
         app.logger.exception("Erro durante o login")
-        return jsonify({
-            "erro": "Nao foi possivel realizar o login"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel realizar o login"}), 500
+
 
 @app.route("/api/tickets/<int:ticket_id>", methods=["PUT"])
 @token_obrigatorio
@@ -427,47 +393,74 @@ def editar_chamado(ticket_id):
                 return erro("Voce so pode editar os seus chamados", 403)
 
             if atual["status"] != "aberto":
-                return erro("So e possivel editar um chamado enquanto ele esta aberto", 409)
+                return erro(
+                    "So e possivel editar um chamado enquanto ele esta aberto", 409
+                )
 
         tecnico_id = atual["tecnico_id"]
 
-        if status != atual["status"]:
-            # Regra 2: so tecnicos e administradores mudam o status.
-            if not eh_equipe_tecnica():
-                return erro("Somente tecnicos ou administradores podem mudar o status", 403)
+        # Regra 2: a equipe tecnica pode trocar o tecnico do chamado
+        # enquanto ele nao estiver fechado.
+        if "tecnico_id" in dados:
+            novo_tecnico_id = ler_inteiro(dados["tecnico_id"])
 
-            # Regra 3: o status segue um fluxo fixo.
+            if novo_tecnico_id is None:
+                return erro("Tecnico deve ser um numero inteiro", 400)
+
+            if novo_tecnico_id != tecnico_id:
+                if not eh_equipe_tecnica():
+                    return erro(
+                        "Somente tecnicos ou administradores podem mudar o tecnico", 403
+                    )
+
+                if atual["status"] == "fechado":
+                    return erro(
+                        "Nao e possivel mudar o tecnico de um chamado fechado", 409
+                    )
+
+                if not validar_responsavel(novo_tecnico_id):
+                    return erro(
+                        "O tecnico do chamado deve ser um tecnico ou administrador", 400
+                    )
+
+                tecnico_id = novo_tecnico_id
+
+        if status != atual["status"]:
+            # Regra 3: so tecnicos e administradores mudam o status.
+            if not eh_equipe_tecnica():
+                return erro(
+                    "Somente tecnicos ou administradores podem mudar o status", 403
+                )
+
+            # Regra 4: o status segue um fluxo fixo.
             if status not in TRANSICOES_CHAMADO[atual["status"]]:
                 return erro(
                     f"Mudanca de status nao permitida: {atual['status']} -> {status}",
-                    409
+                    409,
                 )
 
-            # Regra 4: quem inicia o atendimento vira o tecnico do chamado.
-            if atual["status"] == "aberto":
+            # Regra 5: quem inicia o atendimento vira o tecnico do chamado,
+            # a nao ser que um tecnico ja tenha sido escolhido antes.
+            if atual["status"] == "aberto" and tecnico_id is None:
                 tecnico_id = usuario_logado_id()
 
-            # Regra 5: so resolve quando todas as tarefas estao concluidas.
+            # Regra 6: so resolve quando todas as tarefas estao concluidas.
             if status == "resolvido" and contar_tarefas_pendentes(ticket_id) > 0:
                 return erro(
                     "Existem tarefas pendentes. Conclua todas antes de resolver o chamado",
-                    409
+                    409,
                 )
 
         atualizar_chamado(
-            ticket_id,
-            titulo,
-            descricao,
-            prioridade,
-            status,
-            categoria_id,
-            tecnico_id
+            ticket_id, titulo, descricao, prioridade, status, categoria_id, tecnico_id
         )
 
-        return jsonify({
-            "mensagem": "Chamado atualizado com sucesso",
-            "chamado": chamado_para_json(buscar_chamado(ticket_id))
-        }), 200
+        return jsonify(
+            {
+                "mensagem": "Chamado atualizado com sucesso",
+                "chamado": chamado_para_json(buscar_chamado(ticket_id)),
+            }
+        ), 200
 
     except psycopg2.errors.ForeignKeyViolation:
         return erro("Categoria nao encontrada", 400)
@@ -492,13 +485,12 @@ def remover_chamado(ticket_id):
         # As tarefas do chamado saem junto (ON DELETE CASCADE no banco).
         excluir_chamado(ticket_id)
 
-        return jsonify({
-            "mensagem": "Chamado excluido com sucesso"
-        }), 200
+        return jsonify({"mensagem": "Chamado excluido com sucesso"}), 200
 
     except Exception:
         app.logger.exception("Erro ao excluir chamado")
         return erro("Nao foi possivel excluir o chamado", 500)
+
 
 @app.route("/api/tickets/<int:ticket_id>/comments", methods=["POST"])
 @token_obrigatorio
@@ -513,57 +505,48 @@ def cadastrar_comentario(ticket_id):
     try:
         # Verifica se o chamado existe
         if buscar_chamado(ticket_id) is None:
-            return jsonify({
-                "erro": "Chamado nao encontrado"
-            }), 404
+            return jsonify({"erro": "Chamado nao encontrado"}), 404
 
         # O autor e sempre quem esta logado (vem do token).
-        comentario_id = criar_comentario(
-            ticket_id,
-            usuario_logado_id(),
-            mensagem
-        )
+        comentario_id = criar_comentario(ticket_id, usuario_logado_id(), mensagem)
 
-        return jsonify({
-            "mensagem": "Comentario cadastrado com sucesso",
-            "id": comentario_id
-        }), 201
+        return jsonify(
+            {"mensagem": "Comentario cadastrado com sucesso", "id": comentario_id}
+        ), 201
 
     except Exception:
         app.logger.exception("Erro ao cadastrar comentario")
-        return jsonify({
-            "erro": "Nao foi possivel cadastrar comentario"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel cadastrar comentario"}), 500
+
 
 @app.route("/api/tickets/<int:ticket_id>/comments", methods=["GET"])
 @token_obrigatorio
 def obter_comentarios(ticket_id):
     try:
         if buscar_chamado(ticket_id) is None:
-            return jsonify({
-                "erro": "Chamado nao encontrado"
-            }), 404
+            return jsonify({"erro": "Chamado nao encontrado"}), 404
 
         comentarios = listar_comentarios(ticket_id)
 
         resultado = []
 
         for comentario in comentarios:
-            resultado.append({
-                "id": comentario[0],
-                "mensagem": comentario[1],
-                "usuario": comentario[2],
-                "tipo_usuario": comentario[3],
-                "data_criacao": comentario[4]
-            })
+            resultado.append(
+                {
+                    "id": comentario[0],
+                    "mensagem": comentario[1],
+                    "usuario": comentario[2],
+                    "tipo_usuario": comentario[3],
+                    "data_criacao": comentario[4],
+                }
+            )
 
         return jsonify(resultado), 200
 
     except Exception:
         app.logger.exception("Erro ao listar comentarios")
-        return jsonify({
-            "erro": "Nao foi possivel listar comentarios"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel listar comentarios"}), 500
+
 
 @app.route("/api/categories", methods=["GET"])
 @token_obrigatorio
@@ -574,19 +557,16 @@ def obter_categorias():
         resultado = []
 
         for categoria in categorias:
-            resultado.append({
-                "id": categoria[0],
-                "nome": categoria[1],
-                "descricao": categoria[2]
-            })
+            resultado.append(
+                {"id": categoria[0], "nome": categoria[1], "descricao": categoria[2]}
+            )
 
         return jsonify(resultado), 200
 
     except Exception:
         app.logger.exception("Erro ao listar categorias")
-        return jsonify({
-            "erro": "Nao foi possivel listar categorias"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel listar categorias"}), 500
+
 
 @app.route("/api/users", methods=["GET"])
 @token_obrigatorio
@@ -598,21 +578,22 @@ def obter_usuarios():
         resultado = []
 
         for usuario in usuarios:
-            resultado.append({
-                "id": usuario[0],
-                "nome": usuario[1],
-                "email": usuario[2],
-                "tipo": usuario[3],
-                "data_criacao": usuario[4]
-            })
+            resultado.append(
+                {
+                    "id": usuario[0],
+                    "nome": usuario[1],
+                    "email": usuario[2],
+                    "tipo": usuario[3],
+                    "data_criacao": usuario[4],
+                }
+            )
 
         return jsonify(resultado), 200
 
     except Exception:
         app.logger.exception("Erro ao listar usuarios")
-        return jsonify({
-            "erro": "Nao foi possivel listar usuarios"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel listar usuarios"}), 500
+
 
 @app.route("/api/users", methods=["POST"])
 @token_obrigatorio
@@ -624,38 +605,26 @@ def cadastrar_usuario():
 
     for campo in campos:
         if not dados.get(campo):
-            return jsonify({
-                "erro": f"Campo obrigatorio: {campo}"
-            }), 400
+            return jsonify({"erro": f"Campo obrigatorio: {campo}"}), 400
 
     tipo = dados.get("tipo", "usuario")
 
     if tipo not in ["usuario", "tecnico", "admin"]:
-        return jsonify({
-            "erro": "Tipo de usuario invalido"
-        }), 400
+        return jsonify({"erro": "Tipo de usuario invalido"}), 400
 
     try:
-        usuario_id = criar_usuario(
-            dados["nome"],
-            dados["email"],
-            dados["senha"],
-            tipo
-        )
+        usuario_id = criar_usuario(dados["nome"], dados["email"], dados["senha"], tipo)
 
-        return jsonify({
-            "mensagem": "Usuario cadastrado com sucesso",
-            "id": usuario_id
-        }), 201
+        return jsonify(
+            {"mensagem": "Usuario cadastrado com sucesso", "id": usuario_id}
+        ), 201
 
     except psycopg2.errors.UniqueViolation:
         return erro("Ja existe um usuario com este email", 409)
 
     except Exception:
         app.logger.exception("Erro ao cadastrar usuario")
-        return jsonify({
-            "erro": "Nao foi possivel cadastrar usuario"
-        }), 500
+        return jsonify({"erro": "Nao foi possivel cadastrar usuario"}), 500
 
 
 @app.route("/api/users/technicians", methods=["GET"])
@@ -663,10 +632,9 @@ def cadastrar_usuario():
 def obter_tecnicos():
     # Nomes da equipe tecnica, para escolher o responsavel de uma tarefa.
     try:
-        return jsonify([
-            {"id": u[0], "nome": u[1], "tipo": u[2]}
-            for u in listar_tecnicos()
-        ]), 200
+        return jsonify(
+            [{"id": u[0], "nome": u[1], "tipo": u[2]} for u in listar_tecnicos()]
+        ), 200
 
     except Exception:
         app.logger.exception("Erro ao listar tecnicos")
@@ -676,6 +644,7 @@ def obter_tecnicos():
 # ---------------------------------------------------------------------------
 # Tarefas
 # ---------------------------------------------------------------------------
+
 
 @app.route("/api/tickets/<int:ticket_id>/tasks", methods=["GET"])
 @token_obrigatorio
@@ -708,7 +677,9 @@ def cadastrar_tarefa(ticket_id):
         chamado = chamado_para_json(chamado)
 
         if chamado["status"] not in ["aberto", "em_andamento"]:
-            return erro("Nao e possivel criar tarefas em chamado resolvido ou fechado", 409)
+            return erro(
+                "Nao e possivel criar tarefas em chamado resolvido ou fechado", 409
+            )
 
         descricao = texto(dados.get("descricao"))
 
@@ -731,10 +702,12 @@ def cadastrar_tarefa(ticket_id):
 
         tarefa_id = criar_tarefa(ticket_id, descricao, responsavel_id, prazo)
 
-        return jsonify({
-            "mensagem": "Tarefa cadastrada com sucesso",
-            "tarefa": tarefa_para_json(buscar_tarefa(tarefa_id))
-        }), 201
+        return jsonify(
+            {
+                "mensagem": "Tarefa cadastrada com sucesso",
+                "tarefa": tarefa_para_json(buscar_tarefa(tarefa_id)),
+            }
+        ), 201
 
     except Exception:
         app.logger.exception("Erro ao cadastrar tarefa")
@@ -764,7 +737,7 @@ def obter_tarefas():
         tarefas = listar_tarefas(
             status=status or None,
             somente_atrasadas=request.args.get("atrasadas") == "true",
-            **filtros
+            **filtros,
         )
 
         return jsonify([tarefa_para_json(t) for t in tarefas]), 200
@@ -832,7 +805,7 @@ def editar_tarefa(task_id):
             if status not in TRANSICOES_TAREFA[atual["status"]]:
                 return erro(
                     f"Mudanca de status nao permitida: {atual['status']} -> {status}",
-                    409
+                    409,
                 )
 
             if status == "em_andamento" and responsavel_id is None:
@@ -840,10 +813,12 @@ def editar_tarefa(task_id):
 
         atualizar_tarefa(task_id, descricao, responsavel_id, prazo, status)
 
-        return jsonify({
-            "mensagem": "Tarefa atualizada com sucesso",
-            "tarefa": tarefa_para_json(buscar_tarefa(task_id))
-        }), 200
+        return jsonify(
+            {
+                "mensagem": "Tarefa atualizada com sucesso",
+                "tarefa": tarefa_para_json(buscar_tarefa(task_id)),
+            }
+        ), 200
 
     except Exception:
         app.logger.exception("Erro ao atualizar tarefa")
@@ -869,27 +844,30 @@ def remover_tarefa(task_id):
 # Relatorios (so equipe tecnica)
 # ---------------------------------------------------------------------------
 
+
 @app.route("/api/reports/summary", methods=["GET"])
 @token_obrigatorio
 @tipo_obrigatorio("tecnico", "admin")
 def relatorio_resumo():
     try:
-        return jsonify({
-            "chamados_por_status": dict(relatorio_chamados_por_status()),
-            "chamados_por_prioridade": dict(relatorio_chamados_por_prioridade()),
-            "chamados_por_categoria": dict(relatorio_chamados_por_categoria()),
-            "tarefas_por_status": dict(relatorio_tarefas_por_status()),
-            "carga_por_tecnico": [
-                {
-                    "id": linha[0],
-                    "nome": linha[1],
-                    "chamados_em_andamento": linha[2],
-                    "tarefas_abertas": linha[3],
-                    "tarefas_atrasadas": linha[4]
-                }
-                for linha in relatorio_carga_por_tecnico()
-            ]
-        }), 200
+        return jsonify(
+            {
+                "chamados_por_status": dict(relatorio_chamados_por_status()),
+                "chamados_por_prioridade": dict(relatorio_chamados_por_prioridade()),
+                "chamados_por_categoria": dict(relatorio_chamados_por_categoria()),
+                "tarefas_por_status": dict(relatorio_tarefas_por_status()),
+                "carga_por_tecnico": [
+                    {
+                        "id": linha[0],
+                        "nome": linha[1],
+                        "chamados_em_andamento": linha[2],
+                        "tarefas_abertas": linha[3],
+                        "tarefas_atrasadas": linha[4],
+                    }
+                    for linha in relatorio_carga_por_tecnico()
+                ],
+            }
+        ), 200
 
     except Exception:
         app.logger.exception("Erro ao gerar relatorio")
