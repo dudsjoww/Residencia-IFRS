@@ -69,6 +69,15 @@ export default function ChamadoDetalhe() {
     });
   };
 
+  // Tarefa sem responsável: quem inicia assume.
+  const iniciarTarefa = (t) =>
+    executar(() =>
+      api.updateTarefa(
+        t.id,
+        t.responsavel_id ? { status: "em_andamento" } : { status: "em_andamento", responsavel_id: usuarioAtual.id },
+      ),
+    );
+
   const trocarTecnico = (e) => {
     e.preventDefault();
     executar(async () => {
@@ -274,7 +283,7 @@ export default function ChamadoDetalhe() {
                       {atende && (
                         <td>
                           {t.status === "pendente" && (
-                            <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => executar(() => api.updateTarefa(t.id, { status: "em_andamento" }))}>
+                            <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => iniciarTarefa(t)}>
                               Iniciar
                             </button>
                           )}

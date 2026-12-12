@@ -808,8 +808,9 @@ def editar_tarefa(task_id):
                     409,
                 )
 
+            # Tarefa sem responsavel: quem inicia assume.
             if status == "em_andamento" and responsavel_id is None:
-                return erro("Defina um responsavel antes de iniciar a tarefa", 400)
+                responsavel_id = usuario_logado_id()
 
         atualizar_tarefa(task_id, descricao, responsavel_id, prazo, status)
 

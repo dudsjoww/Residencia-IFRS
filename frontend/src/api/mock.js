@@ -343,11 +343,13 @@ export const mockApi = {
         (t.status === "pendente" && dados.status === "em_andamento") ||
         (t.status === "em_andamento" && dados.status === "concluida");
       if (!permitido) return falhar(`Mudança de status não permitida: ${t.status} → ${dados.status}.`, 409);
-      if (dados.status === "em_andamento" && !t.responsavel_id) {
+      const responsavelId = dados.responsavel_id ?? t.responsavel_id;
+      if (dados.status === "em_andamento" && !responsavelId) {
         return falhar("Defina um responsável antes de iniciar a tarefa.", 400);
       }
       t.status = dados.status;
     }
+    if (dados.responsavel_id !== undefined) t.responsavel_id = dados.responsavel_id;
     salvar();
     return esperar(t);
   },

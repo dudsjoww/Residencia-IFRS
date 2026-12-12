@@ -320,15 +320,30 @@ def test_fluxo_de_status_da_tarefa(api):
     tarefa = api.nova_tarefa(chamado_id).get_json()["tarefa"]
     rota = f"/api/tasks/{tarefa['id']}"
 
-    # Chamado ainda sem técnico: a tarefa não tem responsável.
-    assert tarefa["responsavel_id"] is None
-    assert api.put(rota, {"status": "em_andamento"}, "tecnico").status_code == 400
-
     assert api.put(rota, {"responsavel_id": api.ids["tecnico2"]}, "tecnico").status_code == 200
     assert api.put(rota, {"status": "concluida"}, "tecnico").status_code == 409  # pulou etapa
-    assert api.put(rota, {"status": "em_andamento"}, "tecnico").status_code == 200
+
+    # Quem já era responsável continua, mesmo que outra pessoa inicie.
+    resposta = api.put(rota, {"status": "em_andamento"}, "tecnico")
+    assert resposta.status_code == 200
+    assert resposta.get_json()["tarefa"]["responsavel_id"] == api.ids["tecnico2"]
+
     assert api.put(rota, {"status": "concluida"}, "tecnico").status_code == 200
     assert api.put(rota, {"status": "pendente"}, "tecnico").status_code == 409  # não volta
+
+
+def test_quem_inicia_tarefa_sem_responsavel_assume(api):
+    chamado_id = api.novo_chamado("maria")
+
+    for quem in ("tecnico", "admin"):
+        # Chamado ainda sem técnico: a tarefa não tem responsável.
+        tarefa = api.nova_tarefa(chamado_id).get_json()["tarefa"]
+        assert tarefa["responsavel_id"] is None
+
+        resposta = api.put(f"/api/tasks/{tarefa['id']}", {"status": "em_andamento"}, quem)
+        assert resposta.status_code == 200
+        assert resposta.get_json()["tarefa"]["status"] == "em_andamento"
+        assert resposta.get_json()["tarefa"]["responsavel_id"] == api.ids[quem]
 
 
 def test_solicitante_ve_tarefas_do_chamado_mas_nao_altera(api):

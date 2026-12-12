@@ -96,13 +96,13 @@ Erros vêm sempre como `{"erro": "texto"}`: **400** dado inválido, **401** sem 
 4. **Só resolve com todas as tarefas concluídas.**
 5. **O solicitante edita só os próprios chamados e só enquanto estão abertos.**
 6. **Chamado com comentários não é excluído** (o histórico fica).
-7. **Tarefas:** só em chamado `aberto` ou `em_andamento`; fluxo `pendente → em_andamento → concluida`; precisa de responsável para iniciar; o responsável é sempre técnico ou admin.
+7. **Tarefas:** só em chamado `aberto` ou `em_andamento`; fluxo `pendente → em_andamento → concluida`; se a tarefa não tem responsável, quem inicia assume; o responsável é sempre técnico ou admin.
 8. **Quem abre o chamado e quem comenta vêm do token**, nunca do corpo da requisição.
 9. **E-mail de usuário é único** (repetido dá 409).
 
 ## Testes automatizados
 
-São 47 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
+São 48 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
 
 Com o banco local do projeto ligado (`iniciar_banco.bat`), na pasta `backend`:
 
