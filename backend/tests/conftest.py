@@ -71,8 +71,8 @@ def usuarios(senha_hash, estrutura_sql):
     try:
         with conexao, conexao.cursor() as cursor:
             cursor.execute(
-                "DROP TABLE IF EXISTS tarefas, comentarios, chamados, "
-                "categorias, usuarios CASCADE"
+                "DROP TABLE IF EXISTS historico_chamados, tarefas, comentarios, "
+                "chamados, locais, categorias, usuarios CASCADE"
             )
             cursor.execute(estrutura_sql)
 
@@ -124,7 +124,12 @@ class Cliente:
 
     # Atalhos usados em vários testes
     def novo_chamado(self, quem="maria", **dados):
-        corpo = {"titulo": "Lâmpada queimada", "descricao": "Corredor do bloco A", "categoria_id": 1}
+        corpo = {
+            "titulo": "Lâmpada queimada",
+            "descricao": "Corredor do bloco A",
+            "categoria_id": 1,
+            "local_id": 1,
+        }
         corpo.update(dados)
         resposta = self.post("/api/tickets", corpo, quem)
         assert resposta.status_code == 201, resposta.get_json()

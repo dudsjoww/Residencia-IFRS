@@ -2,12 +2,13 @@
 
 Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma API back-end em Flask e banco PostgreSQL. Projeto da **Residência em TIC 47 – Conecta e Capacita** (Programa Bolsa Futuro Digital – BFD – Ciclo II – RS), desafio *Desenvolvimento de Aplicação Back-End para Gestão de Tarefas*.
 
-> **Status:** em desenvolvimento. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 42 testes automatizados (pytest). O front já usa todas essas rotas. Falta o deploy.
+> **Status:** em desenvolvimento. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 57 testes automatizados (pytest). O front já usa todas essas rotas. Falta o deploy.
 
 ## O que o sistema faz
 
-- Usuários fazem login e abrem chamados (título, categoria, descrição e prioridade).
-- Técnicos e administradores mudam o status: `aberto → em_andamento → resolvido → fechado`.
+- Usuários fazem login e abrem chamados (título, local, categoria, descrição e prioridade).
+- Técnicos e administradores mudam o status: `aberto → em_andamento → resolvido → fechado`. Chamados abertos ou em atendimento podem ser cancelados (exclusão lógica), e cada mudança fica no histórico do chamado.
+- A lista filtra por status, prioridade, local e categoria e ordena por data ou por urgência.
 - Todos podem comentar nos chamados.
 - Administradores cadastram usuários, pela tela **Usuários** do front-end (só o perfil admin vê e acessa essa tela; a API também recusa os demais com 403).
 
@@ -65,7 +66,8 @@ Todas começam com `/api`. Fora `/api/health` e `/api/login`, exigem o cabeçalh
 | GET | `/api/health` | Verifica se a API está no ar |
 | POST | `/api/login` | Login: devolve o token |
 | GET / POST | `/api/tickets` | Listar e abrir chamados |
-| GET / PUT / DELETE | `/api/tickets/<id>` | Consultar, editar e excluir um chamado |
+| GET / PUT / DELETE | `/api/tickets/<id>` | Consultar, editar e cancelar um chamado (DELETE é exclusão lógica) |
+| GET | `/api/tickets/<id>/history` | Histórico de status do chamado |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários do chamado |
 | GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
 | GET | `/api/tasks` | Tarefas, com filtros (responsável, status, atrasadas) |
@@ -73,6 +75,7 @@ Todas começam com `/api`. Fora `/api/health` e `/api/login`, exigem o cabeçalh
 | GET | `/api/reports/summary` | Relatório em SQL: chamados por status, prioridade e categoria; carga dos técnicos |
 | GET | `/api/reports/overdue-tasks` | Relatório de tarefas atrasadas |
 | GET | `/api/categories` | Categorias |
+| GET / POST | `/api/locations` | Locais (cadastro só administrador) |
 | GET | `/api/users/technicians` | Equipe técnica |
 | GET / POST | `/api/users` | Usuários (só administrador) |
 

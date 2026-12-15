@@ -34,6 +34,7 @@ export function AppProvider({ children }) {
   });
   const [usuarioDemoId, setUsuarioDemoId] = useState(() => Number(lerJSON(CHAVE_USUARIO_DEMO)) || null);
   const [categorias, setCategorias] = useState([]);
+  const [locais, setLocais] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState(null);
@@ -70,13 +71,16 @@ export function AppProvider({ children }) {
     setCarregando(true);
     setErro(null);
     try {
-      const [listaCategorias, listaUsuarios] = await Promise.all([
+      const [listaCategorias, listaLocais, listaUsuarios] = await Promise.all([
         api.listCategorias(),
+        // Se a API ainda não tiver a rota de locais, o resto do sistema segue funcionando.
+        api.listLocais().catch(() => []),
         (listaCompleta ? api.listUsuarios() : api.listTecnicos()).catch((e) =>
           e.status === 403 ? [] : Promise.reject(e),
         ),
       ]);
       setCategorias(listaCategorias);
+      setLocais(listaLocais);
       setUsuarios(listaUsuarios);
     } catch (e) {
       setErro(e.message);
@@ -110,11 +114,13 @@ export function AppProvider({ children }) {
       entrar,
       sair,
       categorias,
+      locais,
       usuarios,
       tecnicos: usuarios.filter((u) => u.tipo === "tecnico" || u.tipo === "admin"),
       usuarioAtual,
       trocarUsuarioDemo,
       nomeCategoria: (id) => categorias.find((c) => c.id === id)?.nome ?? "—",
+      nomeLocal: (id) => locais.find((l) => l.id === id)?.nome ?? "—",
       nomeUsuario: (id) => {
         if (id == null) return "—";
         const achado = usuarios.find((u) => u.id === id);
@@ -128,7 +134,7 @@ export function AppProvider({ children }) {
       atualizarUsuarios,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [logado, categorias, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios],
+    [logado, categorias, locais, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

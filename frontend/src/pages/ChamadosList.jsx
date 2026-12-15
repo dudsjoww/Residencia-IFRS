@@ -4,29 +4,28 @@ import { api } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
 import { Prioridade, StatusChamado } from "../components/Badge.jsx";
 import { Carregando, Erro, Vazio } from "../components/Feedback.jsx";
-import { PRIORIDADES, STATUS_CHAMADO, formatarData } from "../constants.js";
+import { ORDENACOES, PRIORIDADES, STATUS_CHAMADO, formatarData } from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 export default function ChamadosList() {
-  const { categorias } = useApp();
-  const [filtros, setFiltros] = useState({ status: "", prioridade: "", categoria: "" });
+  const { categorias, locais } = useApp();
+  const [filtros, setFiltros] = useState({ status: "", prioridade: "", local_id: "", categoria_id: "", ordenar: "data" });
   const [busca, setBusca] = useState("");
 
-  const { dados, carregando, erro, recarregar } = useAsync(() => api.listChamados(), []);
+  // Status, prioridade, local, categoria e ordenação são feitos pela API.
+  const { dados, carregando, erro, recarregar } = useAsync(
+    () => api.listChamados(filtros),
+    [filtros.status, filtros.prioridade, filtros.local_id, filtros.categoria_id, filtros.ordenar],
+  );
 
-  // A API ainda não filtra no servidor: os filtros são aplicados aqui.
+  // A busca por texto fica no navegador, sobre o que a API devolveu.
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    return (dados ?? []).filter(
-      (c) =>
-        (!filtros.status || c.status === filtros.status) &&
-        (!filtros.prioridade || c.prioridade === filtros.prioridade) &&
-        (!filtros.categoria || c.categoria_nome === filtros.categoria) &&
-        (!termo || `${c.titulo} ${c.descricao}`.toLowerCase().includes(termo)),
-    );
-  }, [dados, filtros, busca]);
+    return (dados ?? []).filter((c) => !termo || `${c.titulo} ${c.descricao}`.toLowerCase().includes(termo));
+  }, [dados, busca]);
 
   const mudar = (campo) => (e) => setFiltros((f) => ({ ...f, [campo]: e.target.value }));
+  const temFiltro = filtros.status || filtros.prioridade || filtros.local_id || filtros.categoria_id || busca.trim();
 
   return (
     <section>
@@ -61,12 +60,33 @@ export default function ChamadosList() {
           </select>
         </label>
         <label>
+          Local
+          <select value={filtros.local_id} onChange={mudar("local_id")}>
+            <option value="">Todos</option>
+            {locais.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Categoria
-          <select value={filtros.categoria} onChange={mudar("categoria")}>
+          <select value={filtros.categoria_id} onChange={mudar("categoria_id")}>
             <option value="">Todas</option>
             {categorias.map((c) => (
-              <option key={c.id} value={c.nome}>
+              <option key={c.id} value={c.id}>
                 {c.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Ordenar por
+          <select value={filtros.ordenar} onChange={mudar("ordenar")}>
+            {Object.entries(ORDENACOES).map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
               </option>
             ))}
           </select>
@@ -82,43 +102,45 @@ export default function ChamadosList() {
 
       {!carregando && !erro && lista.length === 0 && (
         <Vazio>
-          {(dados ?? []).length === 0
-            ? "Nenhum chamado ainda. Clique em “+ Novo chamado” para abrir o primeiro."
-            : "Nenhum chamado encontrado com esses filtros."}
+          {temFiltro
+            ? "Nenhum chamado encontrado com esses filtros."
+            : "Nenhum chamado ainda. Clique em “+ Novo chamado” para abrir o primeiro."}
         </Vazio>
       )}
 
       {!carregando && !erro && lista.length > 0 && (
         <>
           <div className="tabela-rolagem">
-            <table className="tabela">
+            <table className="tabela tabela--chamados">
               <thead>
                 <tr>
                   <th>#</th>
                   <th>Título</th>
-                  <th>Categoria</th>
+                  <th>Local</th>
                   <th>Prioridade</th>
                   <th>Status</th>
-                  <th>Solicitante</th>
-                  <th>Aberto em</th>
+                  <th className="col-opcional">Responsável</th>
+                  <th className="col-opcional">Categoria</th>
+                  <th className="col-opcional">Aberto em</th>
                 </tr>
               </thead>
               <tbody>
                 {lista.map((c) => (
-                  <tr key={c.id}>
+                  <tr key={c.id} className={c.status === "cancelado" ? "linha--cancelada" : undefined}>
                     <td className="num">{c.id}</td>
                     <td>
                       <Link to={`/chamados/${c.id}`}>{c.titulo}</Link>
                     </td>
-                    <td>{c.categoria_nome}</td>
+                    <td>{c.local_nome ?? "—"}</td>
                     <td>
                       <Prioridade valor={c.prioridade} />
                     </td>
                     <td>
                       <StatusChamado status={c.status} />
                     </td>
-                    <td>{c.usuario_nome}</td>
-                    <td>{formatarData(c.data_criacao)}</td>
+                    <td className="col-opcional">{c.tecnico_nome ?? "—"}</td>
+                    <td className="col-opcional">{c.categoria_nome}</td>
+                    <td className="col-opcional">{formatarData(c.data_criacao)}</td>
                   </tr>
                 ))}
               </tbody>

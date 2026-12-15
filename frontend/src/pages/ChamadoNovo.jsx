@@ -7,9 +7,9 @@ import { PRIORIDADES } from "../constants.js";
 
 export default function ChamadoNovo() {
   const navigate = useNavigate();
-  const { categorias, usuarioAtual } = useApp();
+  const { categorias, locais, usuarioAtual } = useApp();
 
-  const [form, setForm] = useState({ titulo: "", categoria_id: "", descricao: "", prioridade: "media" });
+  const [form, setForm] = useState({ titulo: "", categoria_id: "", local_id: "", descricao: "", prioridade: "media" });
   const [erro, setErro] = useState(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -20,6 +20,7 @@ export default function ChamadoNovo() {
     setErro(null);
     if (!form.titulo.trim()) return setErro("Informe um título para o chamado.");
     if (!form.categoria_id) return setErro("Escolha a categoria do problema.");
+    if (!form.local_id) return setErro("Escolha o local onde está o problema.");
     if (form.descricao.trim().length < 10) return setErro("Descreva o problema com pelo menos 10 caracteres.");
 
     setEnviando(true);
@@ -29,6 +30,7 @@ export default function ChamadoNovo() {
         descricao: form.descricao.trim(),
         prioridade: form.prioridade,
         categoria_id: Number(form.categoria_id),
+        local_id: Number(form.local_id),
         usuario_id: usuarioAtual.id,
       });
       navigate(`/chamados/${criado.id}`);
@@ -46,10 +48,22 @@ export default function ChamadoNovo() {
       <h1>Novo chamado</h1>
 
       <form className="formulario" onSubmit={enviar} noValidate>
+        <label>
+          Título *
+          <input type="text" maxLength={150} value={form.titulo} onChange={mudar("titulo")} placeholder="Ex.: Lâmpada queimada no corredor" />
+        </label>
+
         <div className="formulario__linha">
           <label>
-            Título *
-            <input type="text" maxLength={150} value={form.titulo} onChange={mudar("titulo")} placeholder="Ex.: Lâmpada queimada no corredor" />
+            Local *
+            <select value={form.local_id} onChange={mudar("local_id")}>
+              <option value="">Selecione…</option>
+              {locais.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nome}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             Categoria *

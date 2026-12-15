@@ -1,26 +1,36 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, modoDemonstracao } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
 import { Atrasada, Prioridade, StatusChamado, StatusTarefa } from "../components/Badge.jsx";
 import { Carregando, Erro, Vazio } from "../components/Feedback.jsx";
-import { PROXIMOS_STATUS, TIPO_USUARIO, formatarData, podeAtender, tarefaAtrasada } from "../constants.js";
+import {
+  CANCELAVEIS,
+  PROXIMOS_STATUS,
+  STATUS_CHAMADO,
+  TIPO_USUARIO,
+  formatarData,
+  podeAtender,
+  tarefaAtrasada,
+} from "../constants.js";
 import { useAsync } from "../hooks.js";
 
 export default function ChamadoDetalhe() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const { recursos, nomeCategoria, nomeUsuario, usuarioAtual, tecnicos } = useApp();
+  const { recursos, nomeCategoria, nomeLocal, nomeUsuario, usuarioAtual, tecnicos } = useApp();
 
   const chamado = useAsync(() => api.getChamado(id), [id]);
   const comentarios = useAsync(() => api.listComentarios(id), [id]);
   const tarefas = useAsync(() => (recursos.tarefas ? api.listTarefasDoChamado(id) : Promise.resolve([])), [id]);
+  const historico = useAsync(() => api.listHistorico(id).catch(() => []), [id]);
 
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [novoComentario, setNovoComentario] = useState("");
   const [novoTecnico, setNovoTecnico] = useState("");
   const [novaTarefa, setNovaTarefa] = useState({ descricao: "", prazo: "", responsavel_id: "" });
+  const [cancelando, setCancelando] = useState(false);
+  const [motivo, setMotivo] = useState("");
 
   // Roda uma ação, mostra o erro da API (se houver) e recarrega os dados.
   async function executar(acao, { recarregar = true } = {}) {
@@ -36,6 +46,7 @@ export default function ChamadoDetalhe() {
         chamado.recarregar();
         comentarios.recarregar();
         tarefas.recarregar();
+        historico.recarregar();
       }
     }
   }
@@ -53,20 +64,23 @@ export default function ChamadoDetalhe() {
   const aceitaTarefas = recursos.tarefas && atende && (c.status === "aberto" || c.status === "em_andamento");
   // A API real já devolve os nomes; no modo demonstração eles vêm da lista de usuários.
   const nomeTecnico = c.tecnico_id ? (c.tecnico_nome ?? nomeUsuario(c.tecnico_id)) : null;
+  const listaHistorico = historico.dados ?? [];
+  const finalizado = c.status === "fechado" || c.status === "cancelado";
+  // A equipe técnica cancela qualquer chamado aberto ou em andamento; o
+  // solicitante cancela o próprio chamado enquanto ninguém começou a atender.
+  const podeCancelar =
+    CANCELAVEIS.includes(c.status) && (atende || (c.usuario_id === usuarioAtual?.id && c.status === "aberto"));
 
   // Quem inicia o atendimento assume o chamado, se ninguém foi escolhido antes.
-  const mudarStatus = (para) =>
+  const mudarStatus = (para) => {
+    if (para === "fechado" && !window.confirm("Fechar este chamado? Depois de fechado ele não pode ser reaberto.")) return;
     executar(() =>
-      api.updateChamado(c.id, c.tecnico_id ? { status: para } : { status: para, tecnico_id: usuarioAtual.id }),
+      api.updateChamado(
+        c.id,
+        c.tecnico_id ? { status: para } : { status: para, tecnico_id: usuarioAtual.id },
+        usuarioAtual,
+      ),
     );
-
-  // Finalizar direto do atendimento: passa por "resolvido" e já fecha.
-  const finalizar = () => {
-    if (!window.confirm("Finalizar este chamado? Depois de fechado ele não pode ser reaberto.")) return;
-    executar(async () => {
-      await api.updateChamado(c.id, { status: "resolvido" });
-      await api.updateChamado(c.id, { status: "fechado" });
-    });
   };
 
   // Tarefa sem responsável: quem inicia assume.
@@ -86,15 +100,14 @@ export default function ChamadoDetalhe() {
     });
   };
 
-  const excluir = () => {
-    if (!window.confirm("Excluir este chamado? Essa ação não pode ser desfeita.")) return;
-    executar(
-      async () => {
-        await api.deleteChamado(c.id);
-        navigate("/chamados", { replace: true });
-      },
-      { recarregar: false },
-    );
+  // Exclusão lógica: o chamado fica no sistema como "Cancelado", com o motivo no histórico.
+  const cancelar = (e) => {
+    e.preventDefault();
+    executar(async () => {
+      await api.deleteChamado(c.id, motivo.trim(), usuarioAtual);
+      setCancelando(false);
+      setMotivo("");
+    });
   };
 
   const comentar = (e) => {
@@ -139,6 +152,8 @@ export default function ChamadoDetalhe() {
           <dl className="info">
             <dt>Número</dt>
             <dd>#{c.id}</dd>
+            <dt>Local</dt>
+            <dd>{c.local_nome ?? (c.local_id ? nomeLocal(c.local_id) : "Não informado")}</dd>
             <dt>Categoria</dt>
             <dd>{c.categoria_nome ?? nomeCategoria(c.categoria_id)}</dd>
             <dt>Solicitante</dt>
@@ -153,7 +168,13 @@ export default function ChamadoDetalhe() {
 
         <div className="cartao">
           <h2>Ações</h2>
-          {proximos.length === 0 && <p className="dica">Este chamado está fechado e não pode mais mudar de status.</p>}
+          {erroAcao && <Erro mensagem={erroAcao} />}
+          {finalizado && (
+            <p className="dica">
+              Este chamado está {STATUS_CHAMADO[c.status].toLowerCase()} e não pode mais mudar de status.
+              {c.status === "cancelado" && " O registro fica guardado com o histórico abaixo."}
+            </p>
+          )}
 
           {proximos.map((p) => {
             const travadoPorTarefas = p.para === "resolvido" && pendentes > 0;
@@ -170,13 +191,6 @@ export default function ChamadoDetalhe() {
             );
           })}
 
-          {c.status === "em_andamento" && (
-            <button type="button" className="btn btn--bloco" disabled={!atende || ocupado || pendentes > 0} onClick={finalizar}>
-              Finalizar chamado
-            </button>
-          )}
-          {c.status === "aberto" && atende && <p className="dica">Inicie o atendimento para poder finalizar o chamado.</p>}
-
           {proximos.length > 0 && !atende && (
             <p className="dica">
               Só técnicos e administradores mudam o status.{" "}
@@ -185,11 +199,11 @@ export default function ChamadoDetalhe() {
           )}
           {proximos.some((p) => p.para === "resolvido") && pendentes > 0 && (
             <p className="dica">
-              {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para resolver ou finalizar o chamado.
+              {pendentes} {pendentes === 1 ? "tarefa pendente" : "tarefas pendentes"}. Conclua todas para resolver o chamado.
             </p>
           )}
 
-          {atende && c.status !== "fechado" && (
+          {atende && !finalizado && (
             <form className="troca-tecnico" onSubmit={trocarTecnico}>
               <label>
                 {c.tecnico_id ? "Trocar técnico responsável" : "Escolher técnico responsável"}
@@ -210,18 +224,37 @@ export default function ChamadoDetalhe() {
             </form>
           )}
 
-          {atende &&
-            (listaComentarios.length === 0 ? (
-              <button type="button" className="btn btn--perigo btn--bloco" disabled={ocupado} onClick={excluir}>
-                Excluir chamado
-              </button>
-            ) : (
-              <p className="dica">Chamados com comentários não podem ser excluídos.</p>
-            ))}
+          {podeCancelar && !cancelando && (
+            <button type="button" className="link link--perigo" disabled={ocupado} onClick={() => setCancelando(true)}>
+              Cancelar chamado…
+            </button>
+          )}
+          {podeCancelar && cancelando && (
+            <form className="cancelamento" onSubmit={cancelar}>
+              <label>
+                Motivo do cancelamento
+                <textarea
+                  rows={2}
+                  maxLength={300}
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  placeholder="Ex.: aberto em duplicidade"
+                  autoFocus
+                />
+              </label>
+              <p className="dica">O chamado não é apagado: ele fica como Cancelado, com comentários, tarefas e histórico.</p>
+              <div className="acoes">
+                <button type="button" className="btn" disabled={ocupado} onClick={() => setCancelando(false)}>
+                  Voltar
+                </button>
+                <button type="submit" className="btn btn--perigo" disabled={ocupado}>
+                  Confirmar cancelamento
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
-
-      {erroAcao && <Erro mensagem={erroAcao} />}
 
       <h2 className="secao">Comentários</h2>
       {comentarios.carregando && !comentarios.dados && <Carregando />}
@@ -251,6 +284,24 @@ export default function ChamadoDetalhe() {
           </button>
         </div>
       </form>
+
+      <h2 className="secao">Histórico</h2>
+      {historico.carregando && !historico.dados && <Carregando />}
+      {historico.dados && listaHistorico.length === 0 && <Vazio>Sem registros de histórico.</Vazio>}
+      {listaHistorico.length > 0 && (
+        <ol className="historico">
+          {listaHistorico.map((h) => (
+            <li key={h.id}>
+              <span className="dica">{formatarData(h.data_criacao)}</span>{" "}
+              <b>{h.usuario_nome}</b>{" "}
+              {h.status_anterior
+                ? `mudou de ${STATUS_CHAMADO[h.status_anterior] ?? h.status_anterior} para ${STATUS_CHAMADO[h.status_novo] ?? h.status_novo}`
+                : "abriu o chamado"}
+              {h.motivo && <span className="historico__motivo">Motivo: {h.motivo}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
 
       {recursos.tarefas && (
         <>
