@@ -16,7 +16,10 @@ from db import (
     buscar_chamado,
     criar_chamado,
     atualizar_chamado,
-    excluir_chamado,
+    cancelar_chamado,
+    listar_historico,
+    listar_locais,
+    criar_local,
     criar_comentario,
     listar_comentarios,
     listar_categorias,
@@ -25,7 +28,6 @@ from db import (
     buscar_usuario_por_email,
     buscar_usuario,
     listar_tecnicos,
-    contar_comentarios,
     contar_tarefas_pendentes,
     criar_tarefa,
     buscar_tarefa,
@@ -113,12 +115,19 @@ CORS(app, resources={r"/api/*": {"origins": origens_permitidas}})
 PRIORIDADES = ["baixa", "media", "alta", "urgente"]
 
 # Para cada status do chamado, os proximos status permitidos.
+# "cancelado" e a exclusao logica: o registro fica para preservar o historico.
 TRANSICOES_CHAMADO = {
-    "aberto": ["em_andamento"],
-    "em_andamento": ["resolvido"],
+    "aberto": ["em_andamento", "cancelado"],
+    "em_andamento": ["resolvido", "cancelado"],
     "resolvido": ["fechado", "em_andamento"],
     "fechado": [],
+    "cancelado": [],
 }
+
+# Estados finais: o chamado nao muda mais.
+STATUS_FINAIS = ["fechado", "cancelado"]
+
+ORDENACOES = ["data", "prioridade"]
 
 # Para cada status da tarefa, os proximos status permitidos.
 TRANSICOES_TAREFA = {
@@ -177,6 +186,8 @@ def chamado_para_json(chamado):
         "usuario_nome": chamado[9],
         "tecnico_nome": chamado[10],
         "categoria_nome": chamado[11],
+        "local_id": chamado[12],
+        "local_nome": chamado[13],
     }
 
 
@@ -219,7 +230,39 @@ def health():
 @app.route("/api/tickets", methods=["GET"])
 @token_obrigatorio
 def obter_chamados():
-    chamados = listar_chamados()
+    # Filtros opcionais: ?status=aberto&prioridade=alta&local_id=2&categoria_id=1
+    # Ordenacao: ?ordenar=prioridade (mais graves primeiro) ou ?ordenar=data
+    # (mais recentes primeiro, o padrao).
+    status = request.args.get("status") or None
+    prioridade = request.args.get("prioridade") or None
+    ordenar = request.args.get("ordenar") or "data"
+
+    if status is not None and status not in TRANSICOES_CHAMADO:
+        return erro("Status invalido. Use: " + ", ".join(TRANSICOES_CHAMADO), 400)
+
+    if prioridade is not None and prioridade not in PRIORIDADES:
+        return erro("Prioridade invalida. Use: " + ", ".join(PRIORIDADES), 400)
+
+    if ordenar not in ORDENACOES:
+        return erro("Ordenacao invalida. Use: " + ", ".join(ORDENACOES), 400)
+
+    filtros = {}
+
+    for campo in ["local_id", "categoria_id"]:
+        if request.args.get(campo):
+            filtros[campo] = ler_inteiro(request.args.get(campo))
+
+            if filtros[campo] is None:
+                return erro(f"{campo} deve ser um numero inteiro", 400)
+
+    try:
+        chamados = listar_chamados(
+            status=status, prioridade=prioridade, ordenar=ordenar, **filtros
+        )
+
+    except Exception:
+        app.logger.exception("Erro ao listar chamados")
+        return erro("Nao foi possivel listar os chamados", 500)
 
     resultado = []
 
@@ -234,6 +277,10 @@ def obter_chamados():
                 "usuario": chamado[5],
                 "categoria": chamado[6],
                 "data_criacao": chamado[7],
+                "local_id": chamado[8],
+                "local": chamado[9],
+                "tecnico_id": chamado[10],
+                "tecnico": chamado[11],
             }
         )
 
@@ -260,6 +307,7 @@ def cadastrar_chamado():
     descricao = texto(dados.get("descricao"))
     prioridade = dados.get("prioridade", "media")
     categoria_id = ler_inteiro(dados.get("categoria_id"))
+    local_id = ler_inteiro(dados.get("local_id"))
 
     if not titulo:
         return erro("Campo obrigatorio: titulo", 400)
@@ -270,6 +318,9 @@ def cadastrar_chamado():
     if categoria_id is None:
         return erro("Campo obrigatorio: categoria_id (numero inteiro)", 400)
 
+    if local_id is None:
+        return erro("Campo obrigatorio: local_id (numero inteiro)", 400)
+
     if prioridade not in PRIORIDADES:
         return erro("Prioridade invalida. Use: " + ", ".join(PRIORIDADES), 400)
 
@@ -277,7 +328,8 @@ def cadastrar_chamado():
         # O solicitante e sempre quem esta logado (vem do token),
         # nunca um id enviado no corpo da requisicao.
         chamado_id = criar_chamado(
-            titulo, descricao, prioridade, usuario_logado_id(), categoria_id
+            titulo, descricao, prioridade, usuario_logado_id(), categoria_id,
+            local_id,
         )
 
         return jsonify(
@@ -285,7 +337,7 @@ def cadastrar_chamado():
         ), 201
 
     except psycopg2.errors.ForeignKeyViolation:
-        return erro("Categoria nao encontrada", 400)
+        return erro("Categoria ou local nao encontrado", 400)
 
     except Exception:
         app.logger.exception("Erro ao cadastrar chamado")
@@ -366,6 +418,13 @@ def editar_chamado(ticket_id):
         prioridade = dados.get("prioridade", atual["prioridade"])
         status = dados.get("status", atual["status"])
         categoria_id = ler_inteiro(dados.get("categoria_id", atual["categoria_id"]))
+        local_id = atual["local_id"]
+
+        if "local_id" in dados:
+            local_id = ler_inteiro(dados["local_id"])
+
+            if local_id is None:
+                return erro("Local deve ser um numero inteiro", 400)
 
         if not titulo or not descricao:
             return erro("Titulo e descricao nao podem ficar vazios", 400)
@@ -384,7 +443,14 @@ def editar_chamado(ticket_id):
             or descricao != atual["descricao"]
             or prioridade != atual["prioridade"]
             or categoria_id != atual["categoria_id"]
+            or local_id != atual["local_id"]
         )
+
+        # Regra 0: chamado cancelado e registro de historico, nao muda mais.
+        if atual["status"] == "cancelado" and (
+            mudou_dados or status != "cancelado" or "tecnico_id" in dados
+        ):
+            return erro("Chamado cancelado nao pode ser alterado", 409)
 
         # Regra 1: o solicitante so edita o proprio chamado enquanto
         # ele esta aberto. A equipe tecnica edita qualquer chamado.
@@ -413,9 +479,11 @@ def editar_chamado(ticket_id):
                         "Somente tecnicos ou administradores podem mudar o tecnico", 403
                     )
 
-                if atual["status"] == "fechado":
+                if atual["status"] in STATUS_FINAIS:
                     return erro(
-                        "Nao e possivel mudar o tecnico de um chamado fechado", 409
+                        "Nao e possivel mudar o tecnico de um chamado "
+                        + atual["status"],
+                        409,
                     )
 
                 if not validar_responsavel(novo_tecnico_id):
@@ -451,8 +519,14 @@ def editar_chamado(ticket_id):
                     409,
                 )
 
+        historico = None
+
+        if status != atual["status"]:
+            historico = (usuario_logado_id(), atual["status"], texto(dados.get("motivo")) or None)
+
         atualizar_chamado(
-            ticket_id, titulo, descricao, prioridade, status, categoria_id, tecnico_id
+            ticket_id, titulo, descricao, prioridade, status, categoria_id,
+            tecnico_id, local_id, historico,
         )
 
         return jsonify(
@@ -463,7 +537,7 @@ def editar_chamado(ticket_id):
         ), 200
 
     except psycopg2.errors.ForeignKeyViolation:
-        return erro("Categoria nao encontrada", 400)
+        return erro("Categoria ou local nao encontrado", 400)
 
     except Exception:
         app.logger.exception("Erro ao atualizar chamado")
@@ -472,24 +546,80 @@ def editar_chamado(ticket_id):
 
 @app.route("/api/tickets/<int:ticket_id>", methods=["DELETE"])
 @token_obrigatorio
-@tipo_obrigatorio("tecnico", "admin")
 def remover_chamado(ticket_id):
+    # Exclusao logica (briefing, secao 7): o chamado nao some do banco.
+    # Ele passa para "cancelado", com comentarios e tarefas preservados, e o
+    # cancelamento fica no historico com quem cancelou, quando e o motivo.
+    # Corpo opcional: {"motivo": "texto"}.
+    dados = request.get_json(silent=True) or {}
+    motivo = texto(dados.get("motivo")) or None
+
+    try:
+        atual = buscar_chamado(ticket_id)
+
+        if atual is None:
+            return erro("Chamado nao encontrado", 404)
+
+        atual = chamado_para_json(atual)
+
+        # A equipe tecnica cancela qualquer chamado. O solicitante cancela
+        # so o proprio chamado, e so enquanto ninguem comecou a atender.
+        if not eh_equipe_tecnica():
+            if atual["usuario_id"] != usuario_logado_id():
+                return erro("Voce so pode cancelar os seus chamados", 403)
+
+            if atual["status"] != "aberto":
+                return erro(
+                    "So e possivel cancelar o seu chamado enquanto ele esta aberto",
+                    409,
+                )
+
+        if atual["status"] == "cancelado":
+            return erro("Este chamado ja esta cancelado", 409)
+
+        if "cancelado" not in TRANSICOES_CHAMADO[atual["status"]]:
+            return erro(
+                f"Chamado {atual['status']} nao pode ser cancelado", 409
+            )
+
+        cancelar_chamado(ticket_id, usuario_logado_id(), atual["status"], motivo)
+
+        return jsonify(
+            {
+                "mensagem": "Chamado cancelado com sucesso (exclusao logica)",
+                "chamado": chamado_para_json(buscar_chamado(ticket_id)),
+            }
+        ), 200
+
+    except Exception:
+        app.logger.exception("Erro ao cancelar chamado")
+        return erro("Nao foi possivel cancelar o chamado", 500)
+
+
+@app.route("/api/tickets/<int:ticket_id>/history", methods=["GET"])
+@token_obrigatorio
+def obter_historico(ticket_id):
     try:
         if buscar_chamado(ticket_id) is None:
             return erro("Chamado nao encontrado", 404)
 
-        # Comentarios sao historico: um chamado com conversa nao e apagado.
-        if contar_comentarios(ticket_id) > 0:
-            return erro("Chamado com comentarios nao pode ser excluido", 409)
-
-        # As tarefas do chamado saem junto (ON DELETE CASCADE no banco).
-        excluir_chamado(ticket_id)
-
-        return jsonify({"mensagem": "Chamado excluido com sucesso"}), 200
+        return jsonify(
+            [
+                {
+                    "id": h[0],
+                    "status_anterior": h[1],
+                    "status_novo": h[2],
+                    "motivo": h[3],
+                    "usuario": h[4],
+                    "data_criacao": h[5],
+                }
+                for h in listar_historico(ticket_id)
+            ]
+        ), 200
 
     except Exception:
-        app.logger.exception("Erro ao excluir chamado")
-        return erro("Nao foi possivel excluir o chamado", 500)
+        app.logger.exception("Erro ao listar historico")
+        return erro("Nao foi possivel listar o historico", 500)
 
 
 @app.route("/api/tickets/<int:ticket_id>/comments", methods=["POST"])
@@ -566,6 +696,43 @@ def obter_categorias():
     except Exception:
         app.logger.exception("Erro ao listar categorias")
         return jsonify({"erro": "Nao foi possivel listar categorias"}), 500
+
+
+@app.route("/api/locations", methods=["GET"])
+@token_obrigatorio
+def obter_locais():
+    try:
+        return jsonify(
+            [{"id": l[0], "nome": l[1], "descricao": l[2]} for l in listar_locais()]
+        ), 200
+
+    except Exception:
+        app.logger.exception("Erro ao listar locais")
+        return erro("Nao foi possivel listar os locais", 500)
+
+
+@app.route("/api/locations", methods=["POST"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def cadastrar_local():
+    dados = request.get_json(silent=True) or {}
+
+    nome = texto(dados.get("nome"))
+    descricao = texto(dados.get("descricao")) or None
+
+    if not nome or len(nome) > 100:
+        return erro("Campo obrigatorio: nome (ate 100 caracteres)", 400)
+
+    try:
+        local_id = criar_local(nome, descricao)
+        return jsonify({"mensagem": "Local cadastrado com sucesso", "id": local_id}), 201
+
+    except psycopg2.errors.UniqueViolation:
+        return erro("Ja existe um local com este nome", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao cadastrar local")
+        return erro("Nao foi possivel cadastrar o local", 500)
 
 
 @app.route("/api/users", methods=["GET"])
@@ -678,7 +845,8 @@ def cadastrar_tarefa(ticket_id):
 
         if chamado["status"] not in ["aberto", "em_andamento"]:
             return erro(
-                "Nao e possivel criar tarefas em chamado resolvido ou fechado", 409
+                "Nao e possivel criar tarefas em chamado resolvido, fechado ou cancelado",
+                409,
             )
 
         descricao = texto(dados.get("descricao"))
@@ -777,6 +945,11 @@ def editar_tarefa(task_id):
             return erro("Tarefa nao encontrada", 404)
 
         atual = tarefa_para_json(atual)
+
+        chamado = buscar_chamado(atual["chamado_id"])
+
+        if chamado is not None and chamado[4] == "cancelado":
+            return erro("Tarefa de chamado cancelado nao pode ser alterada", 409)
 
         descricao = texto(dados.get("descricao", atual["descricao"]))
 

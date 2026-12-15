@@ -4,6 +4,7 @@ export const STATUS_CHAMADO = {
   em_andamento: "Em andamento",
   resolvido: "Resolvido",
   fechado: "Fechado",
+  cancelado: "Cancelado",
 };
 
 export const STATUS_TAREFA = {
@@ -25,18 +26,28 @@ export const TIPO_USUARIO = {
   admin: "administrador",
 };
 
-// Próximos passos permitidos para cada status do chamado.
+// Próximos passos permitidos para cada status do chamado. O cancelamento
+// (exclusão lógica, DELETE na API) tem um botão próprio na tela de detalhe.
 export const PROXIMOS_STATUS = {
   aberto: [{ para: "em_andamento", rotulo: "Iniciar atendimento", primario: true }],
   em_andamento: [{ para: "resolvido", rotulo: "Marcar como resolvido", primario: true }],
   resolvido: [
-    { para: "fechado", rotulo: "Finalizar chamado", primario: true },
+    { para: "fechado", rotulo: "Fechar chamado", primario: true },
     { para: "em_andamento", rotulo: "Reabrir atendimento" },
   ],
   fechado: [],
+  cancelado: [],
 };
 
-// Técnicos e administradores podem mudar o status e excluir chamados.
+// Status que ainda podem ser cancelados.
+export const CANCELAVEIS = ["aberto", "em_andamento"];
+
+export const ORDENACOES = {
+  data: "Mais recentes",
+  prioridade: "Mais urgentes",
+};
+
+// Técnicos e administradores podem mudar o status e cancelar qualquer chamado.
 export function podeAtender(usuario) {
   return usuario?.tipo === "tecnico" || usuario?.tipo === "admin";
 }
