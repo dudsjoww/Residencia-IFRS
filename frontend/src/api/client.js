@@ -66,7 +66,28 @@ const normalizarChamadoDaLista = (c) => ({
   usuario_nome: c.usuario,
   categoria_nome: c.categoria,
   data_criacao: c.data_criacao,
+  local_id: c.local_id,
+  local_nome: c.local,
+  tecnico_id: c.tecnico_id,
+  tecnico_nome: c.tecnico,
 });
+
+const normalizarHistorico = (h) => ({
+  id: h.id,
+  status_anterior: h.status_anterior,
+  status_novo: h.status_novo,
+  motivo: h.motivo,
+  usuario_nome: h.usuario,
+  data_criacao: h.data_criacao,
+});
+
+// Monta "?a=1&b=2" ignorando os filtros vazios.
+function consulta(filtros = {}) {
+  const parametros = new URLSearchParams(
+    Object.entries(filtros).filter(([, valor]) => valor !== undefined && valor !== null && valor !== ""),
+  ).toString();
+  return parametros ? `?${parametros}` : "";
+}
 
 const normalizarComentario = (c) => ({
   id: c.id,
@@ -82,7 +103,8 @@ export const realApi = {
 
   login: (email, senha) => request("/login", { method: "POST", body: { email, senha }, publico: true }),
 
-  listChamados: async () => (await request("/tickets")).map(normalizarChamadoDaLista),
+  // Filtros feitos no servidor: status, prioridade, local_id, categoria_id e ordenar.
+  listChamados: async (filtros = {}) => (await request(`/tickets${consulta(filtros)}`)).map(normalizarChamadoDaLista),
   getChamado: (id) => request(`/tickets/${id}`),
   createChamado: async (dados) => {
     const resposta = await request("/tickets", { method: "POST", body: dados });
@@ -91,7 +113,11 @@ export const realApi = {
   // O PUT aceita só os campos que mudaram (status, tecnico_id, titulo...).
   updateChamado: async (id, mudancas) =>
     (await request(`/tickets/${id}`, { method: "PUT", body: mudancas })).chamado,
-  deleteChamado: (id) => request(`/tickets/${id}`, { method: "DELETE" }),
+  // Exclusão lógica: a API marca o chamado como cancelado e guarda o motivo.
+  deleteChamado: async (id, motivo) =>
+    (await request(`/tickets/${id}`, { method: "DELETE", body: motivo ? { motivo } : undefined })).chamado,
+  listHistorico: async (id) => (await request(`/tickets/${id}/history`)).map(normalizarHistorico),
+  listLocais: () => request("/locations"),
 
   listComentarios: async (id) => (await request(`/tickets/${id}/comments`)).map(normalizarComentario),
   createComentario: (id, dados) => request(`/tickets/${id}/comments`, { method: "POST", body: dados }),
@@ -109,12 +135,7 @@ export const realApi = {
   createTarefa: async (chamadoId, dados) =>
     (await request(`/tickets/${chamadoId}/tasks`, { method: "POST", body: dados })).tarefa,
   // Filtros: responsavel_id, chamado_id, status e atrasadas (true).
-  listTarefas: (filtros = {}) => {
-    const parametros = new URLSearchParams(
-      Object.entries(filtros).filter(([, valor]) => valor !== undefined && valor !== null && valor !== ""),
-    ).toString();
-    return request(`/tasks${parametros ? `?${parametros}` : ""}`);
-  },
+  listTarefas: (filtros = {}) => request(`/tasks${consulta(filtros)}`),
   updateTarefa: async (id, dados) => (await request(`/tasks/${id}`, { method: "PUT", body: dados })).tarefa,
   deleteTarefa: (id) => request(`/tasks/${id}`, { method: "DELETE" }),
 

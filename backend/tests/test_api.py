@@ -68,6 +68,8 @@ def test_solicitante_vem_do_token_e_nao_do_corpo(api):
     assert detalhe["categoria_nome"] == "Elétrica"
     assert detalhe["status"] == "aberto"
     assert detalhe["tecnico_id"] is None
+    assert detalhe["local_id"] == 1
+    assert detalhe["local_nome"] == "Bloco A"
 
 
 def test_lista_de_chamados_traz_nomes(api):
@@ -76,14 +78,20 @@ def test_lista_de_chamados_traz_nomes(api):
     assert len(lista) == 1
     assert lista[0]["usuario"] == "Maria Solicitante"
     assert lista[0]["categoria"] == "Elétrica"
+    assert lista[0]["local"] == "Bloco A"
+    assert lista[0]["tecnico"] is None
 
 
 def test_cadastro_valida_campos(api):
-    base = {"titulo": "Porta", "descricao": "Emperrada", "categoria_id": 4}
+    base = {"titulo": "Porta", "descricao": "Emperrada", "categoria_id": 4, "local_id": 2}
     assert api.post("/api/tickets", {**base, "titulo": "  "}, "maria").status_code == 400
     assert api.post("/api/tickets", {**base, "prioridade": "altissima"}, "maria").status_code == 400
     assert api.post("/api/tickets", {**base, "categoria_id": "abc"}, "maria").status_code == 400
     assert api.post("/api/tickets", {**base, "categoria_id": 999}, "maria").status_code == 400
+    sem_local = {k: v for k, v in base.items() if k != "local_id"}
+    assert api.post("/api/tickets", sem_local, "maria").status_code == 400
+    assert api.post("/api/tickets", {**base, "local_id": 999}, "maria").status_code == 400
+    assert api.post("/api/tickets", base, "maria").status_code == 201
 
 
 def test_chamado_inexistente_da_404(api):
@@ -120,7 +128,7 @@ def test_transicao_fora_do_fluxo_da_409(api):
 
 def test_status_invalido_da_400(api):
     chamado_id = api.novo_chamado("maria")
-    assert api.mudar_status(chamado_id, "cancelado").status_code == 400
+    assert api.mudar_status(chamado_id, "excluido").status_code == 400
 
 
 def test_fluxo_completo_ate_fechar(api):
@@ -228,27 +236,141 @@ def test_solicitante_nao_edita_chamado_em_atendimento(api):
 
 
 # ---------------------------------------------------------------------------
-# Chamados: exclusão
+# Chamados: exclusão lógica (DELETE cancela e preserva o histórico)
 # ---------------------------------------------------------------------------
 
-def test_solicitante_nao_exclui(api):
-    chamado_id = api.novo_chamado("maria")
-    assert api.delete(f"/api/tickets/{chamado_id}", "maria").status_code == 403
-
-
-def test_chamado_com_comentario_nao_e_excluido(api):
+def test_delete_e_exclusao_logica_e_preserva_tudo(api):
     chamado_id = api.novo_chamado("maria")
     api.post(f"/api/tickets/{chamado_id}/comments", {"mensagem": "Alguma novidade?"}, "maria")
+    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+
+    resposta = api.http.open(
+        f"/api/tickets/{chamado_id}",
+        method="DELETE",
+        json={"motivo": "Aberto em duplicidade"},
+        headers={"Authorization": f"Bearer {api.token('tecnico')}"},
+    )
+    assert resposta.status_code == 200
+    assert resposta.get_json()["chamado"]["status"] == "cancelado"
+
+    # O registro continua no banco, com comentários e tarefas.
+    detalhe = api.get(f"/api/tickets/{chamado_id}", "admin")
+    assert detalhe.status_code == 200
+    assert detalhe.get_json()["status"] == "cancelado"
+    assert len(api.get(f"/api/tickets/{chamado_id}/comments", "admin").get_json()) == 1
+    assert api.get(f"/api/tasks/{tarefa_id}", "admin").status_code == 200
+
+    historico = api.get(f"/api/tickets/{chamado_id}/history", "maria").get_json()
+    assert [(h["status_anterior"], h["status_novo"]) for h in historico] == [
+        (None, "aberto"),
+        ("aberto", "cancelado"),
+    ]
+    assert historico[-1]["motivo"] == "Aberto em duplicidade"
+    assert historico[-1]["usuario"] == "João Técnico"
+
+
+def test_cancelar_duas_vezes_da_409(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.delete(f"/api/tickets/{chamado_id}", "tecnico").status_code == 200
     assert api.delete(f"/api/tickets/{chamado_id}", "tecnico").status_code == 409
 
 
-def test_exclusao_leva_as_tarefas_junto(api):
-    chamado_id = api.novo_chamado("maria")
-    tarefa_id = api.nova_tarefa(chamado_id).get_json()["tarefa"]["id"]
+def test_cancelar_chamado_inexistente_da_404(api):
+    assert api.delete("/api/tickets/999", "admin").status_code == 404
 
-    assert api.delete(f"/api/tickets/{chamado_id}", "admin").status_code == 200
-    assert api.get(f"/api/tickets/{chamado_id}", "admin").status_code == 404
-    assert api.get(f"/api/tasks/{tarefa_id}", "admin").status_code == 404
+
+def test_solicitante_cancela_o_proprio_chamado_aberto(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.delete(f"/api/tickets/{chamado_id}", "carlos").status_code == 403
+    assert api.delete(f"/api/tickets/{chamado_id}", "maria").status_code == 200
+
+
+def test_solicitante_nao_cancela_chamado_em_atendimento(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento")
+    assert api.delete(f"/api/tickets/{chamado_id}", "maria").status_code == 409
+    # A equipe técnica ainda pode cancelar.
+    assert api.delete(f"/api/tickets/{chamado_id}", "tecnico").status_code == 200
+
+
+def test_chamado_fechado_nao_e_cancelado(api):
+    chamado_id = api.novo_chamado("maria")
+    for status in ("em_andamento", "resolvido", "fechado"):
+        assert api.mudar_status(chamado_id, status).status_code == 200
+    assert api.delete(f"/api/tickets/{chamado_id}", "admin").status_code == 409
+
+
+def test_chamado_cancelado_nao_muda_mais(api):
+    chamado_id = api.novo_chamado("maria")
+    tarefa_id = api.nova_tarefa(chamado_id, prazo=ONTEM).get_json()["tarefa"]["id"]
+    api.delete(f"/api/tickets/{chamado_id}", "tecnico")
+
+    assert api.mudar_status(chamado_id, "em_andamento").status_code == 409
+    assert api.put(f"/api/tickets/{chamado_id}", {"titulo": "Outro"}, "admin").status_code == 409
+    assert api.nova_tarefa(chamado_id).status_code == 409
+    assert api.put(f"/api/tasks/{tarefa_id}", {"status": "em_andamento"}, "tecnico").status_code == 409
+    # A tarefa de um chamado cancelado não conta como atrasada.
+    assert api.get("/api/reports/overdue-tasks", "tecnico").get_json() == []
+
+
+def test_cancelar_pelo_put_registra_historico(api):
+    chamado_id = api.novo_chamado("maria")
+    api.mudar_status(chamado_id, "em_andamento")
+    resposta = api.put(f"/api/tickets/{chamado_id}", {"status": "cancelado", "motivo": "Sem peça"}, "tecnico")
+    assert resposta.status_code == 200
+
+    historico = api.get(f"/api/tickets/{chamado_id}/history", "admin").get_json()
+    assert [h["status_novo"] for h in historico] == ["aberto", "em_andamento", "cancelado"]
+    assert historico[-1]["motivo"] == "Sem peça"
+
+
+# ---------------------------------------------------------------------------
+# Locais, filtros e ordenação
+# ---------------------------------------------------------------------------
+
+def test_lista_de_locais_e_cadastro_so_admin(api):
+    locais = api.get("/api/locations", "maria").get_json()
+    assert "Bloco A" in [l["nome"] for l in locais]
+
+    assert api.post("/api/locations", {"nome": "Sala 204"}, "tecnico").status_code == 403
+    assert api.post("/api/locations", {"nome": "  "}, "admin").status_code == 400
+    assert api.post("/api/locations", {"nome": "Sala 204"}, "admin").status_code == 201
+    assert api.post("/api/locations", {"nome": "Sala 204"}, "admin").status_code == 409
+
+
+def test_editar_o_local_do_chamado(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.put(f"/api/tickets/{chamado_id}", {"local_id": 3}, "maria").status_code == 200
+    assert api.get(f"/api/tickets/{chamado_id}", "maria").get_json()["local_nome"] == "Auditório"
+    assert api.put(f"/api/tickets/{chamado_id}", {"local_id": 999}, "maria").status_code == 400
+
+
+def test_filtros_da_lista_de_chamados(api):
+    a = api.novo_chamado("maria", prioridade="baixa", local_id=1)
+    b = api.novo_chamado("maria", prioridade="urgente", local_id=2)
+    api.mudar_status(b, "em_andamento")
+
+    def ids(query):
+        return [c["id"] for c in api.get("/api/tickets", "maria", query=query).get_json()]
+
+    assert ids({"local_id": 2}) == [b]
+    assert ids({"status": "aberto"}) == [a]
+    assert ids({"prioridade": "baixa"}) == [a]
+    assert api.get("/api/tickets", "maria", query={"status": "xyz"}).status_code == 400
+    assert api.get("/api/tickets", "maria", query={"local_id": "abc"}).status_code == 400
+
+
+def test_ordenacao_por_prioridade_e_por_data(api):
+    baixa = api.novo_chamado("maria", prioridade="baixa")
+    urgente = api.novo_chamado("maria", prioridade="urgente")
+    media = api.novo_chamado("maria", prioridade="media")
+
+    def ids(query):
+        return [c["id"] for c in api.get("/api/tickets", "maria", query=query).get_json()]
+
+    assert ids({"ordenar": "prioridade"}) == [urgente, media, baixa]
+    assert ids({"ordenar": "data"}) == [media, urgente, baixa]
+    assert api.get("/api/tickets", "maria", query={"ordenar": "nome"}).status_code == 400
 
 
 # ---------------------------------------------------------------------------

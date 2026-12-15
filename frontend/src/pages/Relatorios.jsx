@@ -53,7 +53,7 @@ export default function Relatorios() {
     <section>
       <div className="cabecalho">
         <h1>Relatórios</h1>
-        <span className="dica">{totalChamados} chamados no total</span>
+        <span className="dica">{totalChamados} {totalChamados === 1 ? "chamado" : "chamados"} no total</span>
       </div>
 
       <ul className="indicadores">

@@ -227,20 +227,30 @@ def excluir_categoria(categoria_id):
     finally:
         cursor.close()
         conexao.close()
-def criar_chamado(titulo, descricao, prioridade, usuario_id, categoria_id):
+def criar_chamado(titulo, descricao, prioridade, usuario_id, categoria_id,
+                  local_id):
     conexao = conectar()
     cursor = conexao.cursor()
 
     try:
         cursor.execute("""
             INSERT INTO chamados (
-                titulo, descricao, prioridade, usuario_id, categoria_id
+                titulo, descricao, prioridade, usuario_id, categoria_id, local_id
             )
-            VALUES (%s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING id
-        """, (titulo, descricao, prioridade, usuario_id, categoria_id))
+        """, (titulo, descricao, prioridade, usuario_id, categoria_id, local_id))
 
         chamado_id = cursor.fetchone()[0]
+
+        # A abertura e o primeiro registro do historico do chamado.
+        cursor.execute("""
+            INSERT INTO historico_chamados (
+                chamado_id, usuario_id, status_anterior, status_novo
+            )
+            VALUES (%s, %s, NULL, 'aberto')
+        """, (chamado_id, usuario_id))
+
         conexao.commit()
         return chamado_id
 
@@ -253,32 +263,73 @@ def criar_chamado(titulo, descricao, prioridade, usuario_id, categoria_id):
         conexao.close()
 
 
-def listar_chamados():
-    conexao = conectar()
-    cursor = conexao.cursor()
+# Ordem das prioridades, da mais grave para a mais leve.
+ORDEM_PRIORIDADE = """
+    CASE c.prioridade
+        WHEN 'urgente' THEN 1
+        WHEN 'alta' THEN 2
+        WHEN 'media' THEN 3
+        ELSE 4
+    END
+"""
 
-    try:
-        cursor.execute("""
-            SELECT
-                c.id,
-                c.titulo,
-                c.descricao,
-                c.prioridade,
-                c.status,
-                u.nome,
-                cat.nome,
-                c.data_criacao
-            FROM chamados c
-            JOIN usuarios u ON c.usuario_id = u.id
-            JOIN categorias cat ON c.categoria_id = cat.id
-            ORDER BY c.id DESC
-        """)
+ORDENACOES_CHAMADO = {
+    # Mais recentes primeiro.
+    "data": "c.data_criacao DESC, c.id DESC",
+    # Mais graves primeiro; na mesma prioridade, o mais antigo primeiro.
+    "prioridade": ORDEM_PRIORIDADE + ", c.data_criacao ASC, c.id ASC",
+}
 
-        return cursor.fetchall()
 
-    finally:
-        cursor.close()
-        conexao.close()
+def listar_chamados(status=None, prioridade=None, local_id=None,
+                    categoria_id=None, ordenar="data"):
+    # Monta o WHERE so com os filtros informados.
+    condicoes = []
+    parametros = []
+
+    if status is not None:
+        condicoes.append("c.status = %s")
+        parametros.append(status)
+
+    if prioridade is not None:
+        condicoes.append("c.prioridade = %s")
+        parametros.append(prioridade)
+
+    if local_id is not None:
+        condicoes.append("c.local_id = %s")
+        parametros.append(local_id)
+
+    if categoria_id is not None:
+        condicoes.append("c.categoria_id = %s")
+        parametros.append(categoria_id)
+
+    sql = """
+        SELECT
+            c.id,
+            c.titulo,
+            c.descricao,
+            c.prioridade,
+            c.status,
+            u.nome,
+            cat.nome,
+            c.data_criacao,
+            c.local_id,
+            l.nome,
+            c.tecnico_id,
+            t.nome
+        FROM chamados c
+        JOIN usuarios u ON c.usuario_id = u.id
+        JOIN categorias cat ON c.categoria_id = cat.id
+        LEFT JOIN locais l ON l.id = c.local_id
+        LEFT JOIN usuarios t ON t.id = c.tecnico_id
+    """
+
+    if condicoes:
+        sql += " WHERE " + " AND ".join(condicoes)
+
+    sql += " ORDER BY " + ORDENACOES_CHAMADO[ordenar]
+
+    return consultar(sql, tuple(parametros))
 
 
 def buscar_chamado(chamado_id):
@@ -299,11 +350,14 @@ def buscar_chamado(chamado_id):
                 c.data_criacao,
                 u.nome,
                 t.nome,
-                cat.nome
+                cat.nome,
+                c.local_id,
+                l.nome
             FROM chamados c
             JOIN usuarios u ON u.id = c.usuario_id
             LEFT JOIN usuarios t ON t.id = c.tecnico_id
             JOIN categorias cat ON cat.id = c.categoria_id
+            LEFT JOIN locais l ON l.id = c.local_id
             WHERE c.id = %s
         """, (chamado_id,))
 
@@ -316,8 +370,10 @@ def buscar_chamado(chamado_id):
 
 def atualizar_chamado(
     chamado_id, titulo, descricao, prioridade, status, categoria_id,
-    tecnico_id=None
+    tecnico_id=None, local_id=None, historico=None
 ):
+    # historico: (usuario_id, status_anterior, motivo) quando o status muda.
+    # O UPDATE e o registro no historico entram juntos ou nenhum entra.
     conexao = conectar()
     cursor = conexao.cursor()
 
@@ -329,15 +385,26 @@ def atualizar_chamado(
                 prioridade = %s,
                 status = %s,
                 categoria_id = %s,
-                tecnico_id = %s
+                tecnico_id = %s,
+                local_id = %s
             WHERE id = %s
             RETURNING id
         """, (
             titulo, descricao, prioridade,
-            status, categoria_id, tecnico_id, chamado_id
+            status, categoria_id, tecnico_id, local_id, chamado_id
         ))
 
         resultado = cursor.fetchone()
+
+        if resultado is not None and historico is not None:
+            usuario_id, status_anterior, motivo = historico
+            cursor.execute("""
+                INSERT INTO historico_chamados (
+                    chamado_id, usuario_id, status_anterior, status_novo, motivo
+                )
+                VALUES (%s, %s, %s, %s, %s)
+            """, (chamado_id, usuario_id, status_anterior, status, motivo))
+
         conexao.commit()
         return resultado is not None
 
@@ -350,18 +417,30 @@ def atualizar_chamado(
         conexao.close()
 
 
-def excluir_chamado(chamado_id):
+def cancelar_chamado(chamado_id, usuario_id, status_anterior, motivo):
+    # Exclusao logica: o chamado continua no banco com status "cancelado",
+    # junto com comentarios e tarefas, e o cancelamento entra no historico.
     conexao = conectar()
     cursor = conexao.cursor()
 
     try:
         cursor.execute("""
-            DELETE FROM chamados
+            UPDATE chamados
+            SET status = 'cancelado'
             WHERE id = %s
             RETURNING id
         """, (chamado_id,))
 
         resultado = cursor.fetchone()
+
+        if resultado is not None:
+            cursor.execute("""
+                INSERT INTO historico_chamados (
+                    chamado_id, usuario_id, status_anterior, status_novo, motivo
+                )
+                VALUES (%s, %s, %s, 'cancelado', %s)
+            """, (chamado_id, usuario_id, status_anterior, motivo))
+
         conexao.commit()
         return resultado is not None
 
@@ -539,7 +618,8 @@ SELECT_TAREFA = """
         t.prazo,
         t.status,
         t.data_criacao,
-        (t.status <> 'concluida' AND t.prazo < CURRENT_DATE) AS atrasada
+        (t.status <> 'concluida' AND t.prazo < CURRENT_DATE
+            AND c.status <> 'cancelado') AS atrasada
     FROM tarefas t
     JOIN chamados c ON c.id = t.chamado_id
     LEFT JOIN usuarios u ON u.id = t.responsavel_id
@@ -581,7 +661,10 @@ def listar_tarefas(chamado_id=None, responsavel_id=None, status=None,
         parametros.append(status)
 
     if somente_atrasadas:
-        condicoes.append("t.status <> 'concluida' AND t.prazo < CURRENT_DATE")
+        condicoes.append(
+            "t.status <> 'concluida' AND t.prazo < CURRENT_DATE"
+            " AND c.status <> 'cancelado'"
+        )
 
     sql = SELECT_TAREFA
 
@@ -668,13 +751,57 @@ def relatorio_carga_por_tecnico():
               WHERE c.tecnico_id = u.id
                 AND c.status = 'em_andamento') AS chamados_em_andamento,
             (SELECT COUNT(*) FROM tarefas t
-              WHERE t.responsavel_id = u.id
-                AND t.status <> 'concluida') AS tarefas_abertas,
-            (SELECT COUNT(*) FROM tarefas t
+              JOIN chamados c ON c.id = t.chamado_id
               WHERE t.responsavel_id = u.id
                 AND t.status <> 'concluida'
+                AND c.status <> 'cancelado') AS tarefas_abertas,
+            (SELECT COUNT(*) FROM tarefas t
+              JOIN chamados c ON c.id = t.chamado_id
+              WHERE t.responsavel_id = u.id
+                AND t.status <> 'concluida'
+                AND c.status <> 'cancelado'
                 AND t.prazo < CURRENT_DATE) AS tarefas_atrasadas
         FROM usuarios u
         WHERE u.tipo IN ('tecnico', 'admin')
         ORDER BY u.nome
     """)
+
+
+# ---------------------------------------------------------------------------
+# Locais (onde o problema acontece: bloco, sala, area comum)
+# ---------------------------------------------------------------------------
+
+def listar_locais():
+    return consultar("""
+        SELECT id, nome, descricao
+        FROM locais
+        ORDER BY nome
+    """)
+
+
+def criar_local(nome, descricao):
+    return executar("""
+        INSERT INTO locais (nome, descricao)
+        VALUES (%s, %s)
+        RETURNING id
+    """, (nome, descricao))[0]
+
+
+# ---------------------------------------------------------------------------
+# Historico de status dos chamados
+# ---------------------------------------------------------------------------
+
+def listar_historico(chamado_id):
+    return consultar("""
+        SELECT
+            h.id,
+            h.status_anterior,
+            h.status_novo,
+            h.motivo,
+            u.nome,
+            h.data_criacao
+        FROM historico_chamados h
+        JOIN usuarios u ON u.id = h.usuario_id
+        WHERE h.chamado_id = %s
+        ORDER BY h.data_criacao ASC, h.id ASC
+    """, (chamado_id,))
