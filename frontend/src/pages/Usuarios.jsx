@@ -96,19 +96,19 @@ export default function Usuarios() {
 
         {erro && <Erro mensagem={erro} />}
         {sucesso && (
-          <div className="aviso" role="status">
+          <div className="aviso aviso--sucesso" role="status">
             {sucesso}
           </div>
         )}
 
         <div className="acoes">
-          <button type="submit" className="btn btn--primario" disabled={enviando}>
+          <button type="submit" className="btn btn--primario" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Cadastrando…" : "Cadastrar usuário"}
           </button>
         </div>
       </form>
 
-      <h2 style={{ marginTop: "2rem" }}>Usuários cadastrados</h2>
+      <h2 className="secao">Usuários cadastrados</h2>
       <div className="tabela-rolagem">
         <table className="tabela">
           <thead>

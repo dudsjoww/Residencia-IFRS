@@ -10,11 +10,13 @@ import Usuarios from "./pages/Usuarios.jsx";
 
 function NaoEncontrado() {
   return (
-    <section>
-      <h1>Página não encontrada</h1>
-      <p>
-        O endereço não existe. <Link to="/chamados">Voltar para os chamados</Link>
-      </p>
+    <section className="nao-encontrado">
+      <img className="nao-encontrado__simbolo" src="/prumo-simbolo.svg" alt="" width="64" height="64" />
+      <h1>Página fora de prumo</h1>
+      <p>Esse endereço não existe.</p>
+      <Link to="/chamados" className="btn btn--primario">
+        Voltar para os chamados
+      </Link>
     </section>
   );
 }

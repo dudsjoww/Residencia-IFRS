@@ -219,7 +219,7 @@ export default function ChamadoDetalhe() {
                 </select>
               </label>
               <button type="submit" className="btn btn--bloco" disabled={ocupado || !novoTecnico}>
-                {c.tecnico_id ? "Reatribuir" : "Atribuir"}
+                {c.tecnico_id ? "Trocar técnico" : "Atribuir técnico"}
               </button>
             </form>
           )}
@@ -280,7 +280,7 @@ export default function ChamadoDetalhe() {
         </label>
         <div className="acoes">
           <button type="submit" className="btn btn--primario" disabled={ocupado || !novoComentario.trim()}>
-            Comentar
+            Enviar comentário
           </button>
         </div>
       </form>
@@ -292,7 +292,7 @@ export default function ChamadoDetalhe() {
         <ol className="historico">
           {listaHistorico.map((h) => (
             <li key={h.id}>
-              <span className="dica">{formatarData(h.data_criacao)}</span>{" "}
+              <span className="historico__data">{formatarData(h.data_criacao)}</span>{" "}
               <b>{h.usuario_nome}</b>{" "}
               {h.status_anterior
                 ? `mudou de ${STATUS_CHAMADO[h.status_anterior] ?? h.status_anterior} para ${STATUS_CHAMADO[h.status_novo] ?? h.status_novo}`
@@ -378,7 +378,7 @@ export default function ChamadoDetalhe() {
               </div>
               <div className="acoes">
                 <button type="submit" className="btn btn--primario" disabled={ocupado}>
-                  + Adicionar tarefa
+                  Adicionar tarefa
                 </button>
               </div>
             </form>
