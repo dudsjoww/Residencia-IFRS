@@ -41,13 +41,13 @@ export default function Login() {
         <p className="dica">Use o e-mail e a senha cadastrados pelo administrador.</p>
         <label>
           E-mail
-          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} {...(erro ? { "aria-invalid": true, "aria-describedby": "erro-login" } : {})} />
         </label>
         <label>
           Senha
-          <input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
+          <input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} {...(erro ? { "aria-invalid": true, "aria-describedby": "erro-login" } : {})} />
         </label>
-        {erro && <Erro mensagem={erro} />}
+        {erro && <Erro mensagem={erro} id="erro-login" />}
         <button type="submit" className="btn btn--primario" disabled={enviando}>
           {enviando ? "Entrando…" : "Entrar"}
         </button>
