@@ -32,7 +32,7 @@ export default function ChamadosList() {
       <div className="cabecalho">
         <h1>Chamados</h1>
         <Link to="/chamados/novo" className="btn btn--primario">
-          + Novo chamado
+          Abrir chamado
         </Link>
       </div>
 
@@ -101,10 +101,10 @@ export default function ChamadosList() {
       {erro && <Erro mensagem={erro} aoTentarDeNovo={recarregar} />}
 
       {!carregando && !erro && lista.length === 0 && (
-        <Vazio>
+        <Vazio destaque={!temFiltro}>
           {temFiltro
             ? "Nenhum chamado encontrado com esses filtros."
-            : "Nenhum chamado ainda. Clique em “+ Novo chamado” para abrir o primeiro."}
+            : "Nenhum chamado ainda. Use “Abrir chamado” para registrar o primeiro."}
         </Vazio>
       )}
 

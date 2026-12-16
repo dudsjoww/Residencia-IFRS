@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/index.js";
 import { useApp } from "../AppContext.jsx";
@@ -22,6 +22,23 @@ function abaDaTarefa(t) {
 export default function MinhasTarefas() {
   const { recursos, usuarioAtual } = useApp();
   const [aba, setAba] = useState("pendente");
+  const refsAbas = useRef({});
+
+  // Setas, Home e End movem entre as abas (padrão de abas da WAI-ARIA).
+  function teclaNaAba(e) {
+    const i = ABAS.findIndex((a) => a.id === aba);
+    const destino = {
+      ArrowRight: (i + 1) % ABAS.length,
+      ArrowLeft: (i - 1 + ABAS.length) % ABAS.length,
+      Home: 0,
+      End: ABAS.length - 1,
+    }[e.key];
+    if (destino === undefined) return;
+    e.preventDefault();
+    const proxima = ABAS[destino].id;
+    setAba(proxima);
+    refsAbas.current[proxima]?.focus();
+  }
   const [erroAcao, setErroAcao] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -79,19 +96,25 @@ export default function MinhasTarefas() {
             key={a.id}
             type="button"
             role="tab"
+            id={`aba-${a.id}`}
+            ref={(el) => (refsAbas.current[a.id] = el)}
             aria-selected={aba === a.id}
+            aria-controls="painel-tarefas"
+            tabIndex={aba === a.id ? 0 : -1}
+            onKeyDown={teclaNaAba}
             className={`aba ${aba === a.id ? "aba--ativa" : ""}`}
             onClick={() => setAba(a.id)}
           >
-            {a.rotulo} ({contagem[a.id]})
+            {a.rotulo} <span className="aba__contagem">{contagem[a.id]}</span>
           </button>
         ))}
       </div>
 
+      <div role="tabpanel" id="painel-tarefas" aria-labelledby={`aba-${aba}`}>
       {erroAcao && <Erro mensagem={erroAcao} />}
       {tarefas.carregando && !tarefas.dados && <Carregando />}
       {tarefas.erro && <Erro mensagem={tarefas.erro} aoTentarDeNovo={tarefas.recarregar} />}
-      {tarefas.dados && visiveis.length === 0 && <Vazio>Nenhuma tarefa nesta aba.</Vazio>}
+      {tarefas.dados && visiveis.length === 0 && <Vazio destaque>Nenhuma tarefa nesta aba.</Vazio>}
 
       <ul className="lista-cartoes">
         {visiveis.map((t) => {
@@ -113,12 +136,12 @@ export default function MinhasTarefas() {
                 </span>
                 {t.status === "pendente" && (
                   <button type="button" className="btn" disabled={ocupado} onClick={() => mudar(t, "em_andamento")}>
-                    Iniciar
+                    Iniciar tarefa
                   </button>
                 )}
                 {t.status === "em_andamento" && (
                   <button type="button" className="btn btn--primario" disabled={ocupado} onClick={() => mudar(t, "concluida")}>
-                    Concluir
+                    Concluir tarefa
                   </button>
                 )}
               </div>
@@ -126,6 +149,7 @@ export default function MinhasTarefas() {
           );
         })}
       </ul>
+      </div>
     </section>
   );
 }

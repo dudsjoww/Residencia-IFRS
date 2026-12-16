@@ -8,6 +8,7 @@ import { useAsync } from "../hooks.js";
 // Tabela simples "nome → quantidade", na ordem das chaves informadas.
 function Contagem({ titulo, rotulos, valores }) {
   const linhas = Object.entries(rotulos).map(([chave, rotulo]) => [rotulo, valores?.[chave] ?? 0]);
+  const maior = Math.max(1, ...linhas.map(([, qtd]) => qtd));
   return (
     <div className="cartao">
       <h3>{titulo}</h3>
@@ -15,7 +16,10 @@ function Contagem({ titulo, rotulos, valores }) {
         <tbody>
           {linhas.map(([rotulo, qtd]) => (
             <tr key={rotulo}>
-              <td>{rotulo}</td>
+              <td>
+                {rotulo}
+                <span className="barra" style={{ "--v": qtd / maior }} aria-hidden="true" />
+              </td>
               <td className="numero">{qtd}</td>
             </tr>
           ))}
@@ -58,9 +62,9 @@ export default function Relatorios() {
 
       <ul className="indicadores">
         {Object.entries(STATUS_CHAMADO).map(([chave, rotulo]) => (
-          <li key={chave} className="cartao indicador">
+          <li key={chave} className="indicador">
             <span className="indicador__valor">{r.chamados_por_status[chave] ?? 0}</span>
-            <span className="indicador__rotulo">{rotulo}</span>
+            <span className={`badge badge--${chave}`}>{rotulo}</span>
           </li>
         ))}
       </ul>
@@ -88,7 +92,7 @@ export default function Relatorios() {
                 <td>{t.nome}</td>
                 <td className="numero">{t.chamados_em_andamento}</td>
                 <td className="numero">{t.tarefas_abertas}</td>
-                <td className="numero">{t.tarefas_atrasadas}</td>
+                <td className={t.tarefas_atrasadas > 0 ? "numero prazo--atrasado" : "numero"}>{t.tarefas_atrasadas}</td>
               </tr>
             ))}
           </tbody>
