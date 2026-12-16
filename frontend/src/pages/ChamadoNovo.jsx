@@ -126,7 +126,7 @@ export default function ChamadoNovo() {
           <Link to="/chamados" className="btn">
             Cancelar
           </Link>
-          <button type="submit" className="btn btn--primario" disabled={enviando}>
+          <button type="submit" className="btn btn--primario" disabled={enviando} aria-busy={enviando}>
             {enviando ? "Enviando…" : "Abrir chamado"}
           </button>
         </div>

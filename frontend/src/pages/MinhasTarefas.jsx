@@ -105,7 +105,7 @@ export default function MinhasTarefas() {
             className={`aba ${aba === a.id ? "aba--ativa" : ""}`}
             onClick={() => setAba(a.id)}
           >
-            {a.rotulo} ({contagem[a.id]})
+            {a.rotulo} <span className="aba__contagem">{contagem[a.id]}</span>
           </button>
         ))}
       </div>
@@ -114,7 +114,7 @@ export default function MinhasTarefas() {
       {erroAcao && <Erro mensagem={erroAcao} />}
       {tarefas.carregando && !tarefas.dados && <Carregando />}
       {tarefas.erro && <Erro mensagem={tarefas.erro} aoTentarDeNovo={tarefas.recarregar} />}
-      {tarefas.dados && visiveis.length === 0 && <Vazio>Nenhuma tarefa nesta aba.</Vazio>}
+      {tarefas.dados && visiveis.length === 0 && <Vazio destaque>Nenhuma tarefa nesta aba.</Vazio>}
 
       <ul className="lista-cartoes">
         {visiveis.map((t) => {
@@ -136,12 +136,12 @@ export default function MinhasTarefas() {
                 </span>
                 {t.status === "pendente" && (
                   <button type="button" className="btn" disabled={ocupado} onClick={() => mudar(t, "em_andamento")}>
-                    Iniciar
+                    Iniciar tarefa
                   </button>
                 )}
                 {t.status === "em_andamento" && (
                   <button type="button" className="btn btn--primario" disabled={ocupado} onClick={() => mudar(t, "concluida")}>
-                    Concluir
+                    Concluir tarefa
                   </button>
                 )}
               </div>

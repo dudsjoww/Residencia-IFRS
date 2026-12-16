@@ -19,6 +19,12 @@ export function Erro({ mensagem, aoTentarDeNovo, id }) {
   );
 }
 
-export function Vazio({ children }) {
-  return <p className="estado estado--vazio">{children}</p>;
+export function Vazio({ children, destaque = false }) {
+  if (!destaque) return <p className="estado estado--vazio">{children}</p>;
+  return (
+    <div className="estado estado--vazio estado--destaque">
+      <img src="/prumo-simbolo-mono.svg" alt="" width="40" height="40" />
+      <p>{children}</p>
+    </div>
+  );
 }

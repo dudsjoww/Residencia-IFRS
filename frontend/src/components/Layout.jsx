@@ -1,4 +1,4 @@
-import { Navigate, NavLink, Outlet } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet } from "react-router-dom";
 import { useApp } from "../AppContext.jsx";
 import { modoDemonstracao, reiniciarDemonstracao } from "../api/index.js";
 import { TIPO_USUARIO, podeAtender } from "../constants.js";
@@ -13,7 +13,8 @@ export default function Layout() {
     <>
       {modoDemonstracao && (
         <div className="demo">
-          Modo demonstração: os dados são simulados neste navegador.{" "}
+          <span className="demo__longo">Modo demonstração: os dados são simulados neste navegador.</span>
+          <span className="demo__curto">Modo demonstração.</span>{" "}
           <button
             type="button"
             className="link"
@@ -29,10 +30,10 @@ export default function Layout() {
 
       <header className="topo">
         <div className="topo__conteudo">
-          <span className="marca">
-            <span className="marca__logo" aria-hidden="true" />
-            Manutenção
-          </span>
+          <Link to="/chamados" className="marca" aria-label="Prumo, ir para os chamados">
+            <img className="marca__logo" src="/prumo-logo.svg" alt="" width="115" height="28" />
+            <img className="marca__simbolo" src="/prumo-simbolo.svg" alt="" width="32" height="32" />
+          </Link>
 
           <nav className="menu" aria-label="Principal">
             <NavLink to="/chamados">Chamados</NavLink>
@@ -43,7 +44,7 @@ export default function Layout() {
 
           {modoDemonstracao ? (
             <label className="usuario">
-              <span>Você é</span>
+              <span className="so-leitor">Você é</span>
               <select
                 value={usuarioAtual?.id ?? ""}
                 onChange={(e) => trocarUsuarioDemo(Number(e.target.value))}
@@ -58,7 +59,7 @@ export default function Layout() {
             </label>
           ) : (
             <div className="usuario">
-              <span>
+              <span className="usuario__nome">
                 {usuarioAtual?.nome} ({TIPO_USUARIO[usuarioAtual?.tipo] ?? usuarioAtual?.tipo})
               </span>
               <button type="button" className="btn btn--pequeno" onClick={sair}>
