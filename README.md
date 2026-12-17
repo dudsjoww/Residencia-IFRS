@@ -1,8 +1,10 @@
-# Sistema de Chamados de Manutenção
+# Prumo – Sistema de Chamados de Manutenção
 
 Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma API back-end em Flask e banco PostgreSQL. Projeto da **Residência em TIC 47 – Conecta e Capacita** (Programa Bolsa Futuro Digital – BFD – Ciclo II – RS), desafio *Desenvolvimento de Aplicação Back-End para Gestão de Tarefas*.
 
-> **Status:** em desenvolvimento. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 57 testes automatizados (pytest). O front já usa todas essas rotas. Falta o deploy.
+> **Status:** publicado. API com login, chamados, comentários, tarefas, relatórios em SQL e regras de negócio validadas no servidor, coberta por 63 testes automatizados (pytest). O front usa essas rotas.
+>
+> **Site:** <https://residencia-virid.vercel.app> · **API:** <https://residencia-ifrs-hbur.onrender.com/api/health>
 
 ## O que o sistema faz
 
@@ -19,8 +21,8 @@ Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma 
 | Front-end | React 19 + Vite | **Vercel** |
 | API | Python, Flask, flask-cors, gunicorn | **Render** (serviço web) |
 | Login | JWT (PyJWT) e senhas com bcrypt | – |
-| Banco de dados | PostgreSQL (acesso com psycopg2) | **Neon** |
-| Testes | Postman (manuais) | – |
+| Banco de dados | PostgreSQL (acesso com psycopg2) | **Render** |
+| Testes | pytest (automatizados) | – |
 | Versionamento | Git e GitHub | GitHub |
 | Gestão | Trello (Kanban) | – |
 
@@ -30,7 +32,7 @@ Sistema para abrir, acompanhar e resolver **chamados de manutenção**, com uma 
 flowchart LR
     U[Navegador] --> F[Front-end React<br/>Vercel]
     F -- "HTTPS + JSON + token" --> A[API Flask<br/>Render]
-    A -- SQL --> D[(PostgreSQL<br/>Neon)]
+    A -- SQL --> D[(PostgreSQL<br/>Render)]
 ```
 
 ## Estrutura do repositório
@@ -47,7 +49,7 @@ flowchart LR
 
 | Arquivo | Conteúdo |
 |---|---|
-| [`backend/README.md`](backend/README.md) | Como rodar a API, rotas e deploy no Neon e no Render |
+| [`backend/README.md`](backend/README.md) | Como rodar a API, rotas e deploy no Render |
 | [`frontend/README.md`](frontend/README.md) | Como rodar o front, modos de uso e rotas da API que ele usa |
 | [`docs/Briefing - Sistema de Chamados de Manutencao.docx`](docs/Briefing%20-%20Sistema%20de%20Chamados%20de%20Manutencao.docx) | Descrição inicial da ideia e escopo do MVP |
 | [`docs/Documentacao Tecnica - Sistema de Chamados.docx`](docs/Documentacao%20Tecnica%20-%20Sistema%20de%20Chamados.docx) | Documentação técnica: arquitetura, modelo de dados, rotas, front-end, execução, deploy e limitações |
@@ -222,7 +224,7 @@ Precisa do Node.js, do [Python](https://www.python.org) 3.10 ou mais novo e do [
 
 | Variável | Onde | Para quê |
 |---|---|---|
-| `DATABASE_URL` | API | String de conexão do PostgreSQL (no Neon, já com `sslmode=require`) |
+| `DATABASE_URL` | API | String de conexão do PostgreSQL (no Render: a *Internal Database URL* para a API; a *External* para acessar do seu computador) |
 | `JWT_SECRET_KEY` | API | Chave que assina os tokens de login (texto longo e aleatório) |
 | `FRONTEND_URL` | API | Endereços do front liberados no CORS, separados por vírgula |
 | `VITE_API_URL` | Front | Endereço da API. Vazio = modo demonstração |
@@ -233,7 +235,7 @@ Não versione arquivos `.env` nem senhas.
 
 Ordem recomendada: **banco → API → front**.
 
-1. **Banco (Neon):** crie o projeto, rode `backend/estrutura_postgres.sql` no SQL Editor e crie o primeiro admin com `backend/criar_admin.py`.
+1. **Banco (Render):** crie um *PostgreSQL*, rode `backend/estrutura_postgres.sql` nele (pelo DBeaver, pgAdmin ou `psql`, com a *External Database URL*) e crie o primeiro admin com `backend/criar_admin.py`. Ao atualizar o sistema, rode o SQL de novo **antes** de publicar a API: ele não apaga nada.
 2. **API (Render):** *Web Service* com Root Directory `backend`, Build `pip install -r requirements.txt`, Start `gunicorn app:app` e as variáveis `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL`.
 3. **Front (Vercel):** importe o repositório com Root Directory `frontend` e cadastre `VITE_API_URL` com o endereço da API no Render.
 4. **CORS:** coloque o endereço do front na Vercel em `FRONTEND_URL` na API.
@@ -241,7 +243,7 @@ Ordem recomendada: **banco → API → front**.
 Cuidados com os planos gratuitos:
 
 - A API no Render dorme após cerca de 15 minutos sem uso e a primeira chamada pode levar até 1 minuto. Abra `/api/health` alguns minutos antes de uma apresentação.
-- Os limites dos planos mudam com frequência. Confira as páginas oficiais da Vercel, do Render e do Neon.
+- Os limites dos planos mudam com frequência. Confira as páginas oficiais da Vercel e do Render (o PostgreSQL gratuito do Render tem prazo de validade: veja a data na página do banco).
 
 ## Cronograma
 

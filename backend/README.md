@@ -4,7 +4,7 @@ API em **Flask** com banco **PostgreSQL** e login por **token JWT**.
 
 ## Rodar no seu computador
 
-Pré-requisitos: Python 3.10 ou mais novo e um PostgreSQL (local ou no Neon).
+Pré-requisitos: Python 3.10 ou mais novo e um PostgreSQL (local ou no Render).
 
 1. Entre na pasta e crie o ambiente virtual:
 
@@ -26,7 +26,7 @@ Pré-requisitos: Python 3.10 ou mais novo e um PostgreSQL (local ou no Neon).
 
 3. Copie `.env.example` para `.env` e preencha `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL`.
 
-4. Crie as tabelas: rode o conteúdo de `estrutura_postgres.sql` no banco (no Neon, pelo **SQL Editor** do painel; localmente, com `psql`):
+4. Crie as tabelas: rode o conteúdo de `estrutura_postgres.sql` no banco (no Render, pelo DBeaver ou pgAdmin com a *External Database URL*; localmente, com `psql`):
 
    ```bash
    psql "$DATABASE_URL" -f estrutura_postgres.sql
@@ -101,11 +101,12 @@ Erros vêm sempre como `{"erro": "texto"}`: **400** dado inválido, **401** sem 
 6. **Nenhum chamado é apagado do banco:** excluir é cancelar (exclusão lógica). Toda mudança de status fica em `historico_chamados`.
 7. **Tarefas:** só em chamado `aberto` ou `em_andamento` (tarefa de chamado cancelado não muda e não conta como atrasada); fluxo `pendente → em_andamento → concluida`; se a tarefa não tem responsável, quem inicia assume; o responsável é sempre técnico ou admin.
 8. **Quem abre o chamado e quem comenta vêm do token**, nunca do corpo da requisição.
-9. **E-mail de usuário é único** (repetido dá 409).
+9. **E-mail de usuário é único** (repetido dá 409), e a senha tem de 8 a 72 caracteres.
+10. **Título do chamado** tem no máximo 150 caracteres.
 
 ## Testes automatizados
 
-São 57 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
+São 63 testes com **pytest** em `tests/`, cobrindo login, validações, permissões por perfil, o fluxo de status, as tarefas e os relatórios. Eles usam um banco separado, `chamados_teste`, recriado a cada teste: os seus dados não são tocados.
 
 Com o banco local do projeto ligado (`iniciar_banco.bat`), na pasta `backend`:
 
@@ -125,17 +126,17 @@ O `createdb` é só na primeira vez. Para usar outro banco de teste, defina `TES
 
 ## Banco que já existia
 
-Se o seu banco foi criado antes das tarefas, rode o `estrutura_postgres.sql` de novo: ele só cria o que falta (a tabela `tarefas`) e não apaga nada.
+Se o seu banco foi criado antes das tarefas ou dos locais, rode o `estrutura_postgres.sql` de novo: ele só cria o que falta (tabelas `tarefas`, `locais` e `historico_chamados`, coluna `local_id` e status `cancelado`) e não apaga nada.
 
 ## Deploy gratuito
 
-1. **Banco (Neon):** crie o projeto, rode `estrutura_postgres.sql` no SQL Editor e copie a connection string. Não rode os testes no Neon: use o banco local.
+1. **Banco (Render):** crie um *PostgreSQL* e rode `estrutura_postgres.sql` nele, pelo DBeaver, pgAdmin ou `psql`, com a *External Database URL*. Não rode os testes nesse banco: use o local.
    **Atualizando um banco que já existe:** rode `estrutura_postgres.sql` de novo **antes** de publicar a API nova. O script pode rodar mais de uma vez: ele cria `locais` e `historico_chamados`, acrescenta `local_id` e o status `cancelado` sem apagar os chamados que já estão lá.
-2. **Admin:** no seu computador, com o `.env` apontando para o Neon, rode o `criar_admin.py` (passo 5 acima).
+2. **Admin:** no seu computador, com a `DATABASE_URL` apontando para a *External Database URL* do Render, rode o `criar_admin.py` (passo 5 acima).
 3. **API (Render):** crie um *Web Service* ligado a este repositório, com:
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `gunicorn app:app`
-   - Variáveis de ambiente: `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL` (com o endereço do front na Vercel).
+   - Variáveis de ambiente: `DATABASE_URL`, `JWT_SECRET_KEY` e `FRONTEND_URL` (com o endereço do front na Vercel). Na API, use a *Internal Database URL*.
 
 No plano gratuito, a API dorme após uns 15 minutos sem uso e a primeira chamada pode levar até 1 minuto. Antes de uma apresentação, abra `/api/health` alguns minutos antes.

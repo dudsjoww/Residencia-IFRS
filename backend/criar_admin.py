@@ -3,7 +3,7 @@
 Sem um admin ninguém consegue cadastrar usuários, porque a rota
 POST /api/users exige um token de admin.
 
-Uso (com o .env apontando para o banco certo, local ou Neon):
+Uso (com o .env apontando para o banco certo, local ou Render):
 
     python criar_admin.py --nome "Administrador" --email admin@exemplo.com
 

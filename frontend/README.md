@@ -30,14 +30,14 @@ Para usar a API real, copie `.env.example` para `.env` e preencha `VITE_API_URL`
 | Rota | Tela |
 |---|---|
 | `/login` | Login (só no modo API real) |
-| `/chamados` | Lista de chamados, com filtros por status, prioridade, categoria e busca |
-| `/chamados/novo` | Abrir um chamado (título, categoria, descrição e prioridade) |
-| `/chamados/:id` | Detalhe: mudar status, comentários, excluir e tarefas do chamado |
+| `/chamados` | Lista de chamados, com filtros por status, prioridade, local e categoria, ordem (data ou urgência) e busca |
+| `/chamados/novo` | Abrir um chamado (título, local, categoria, descrição e prioridade) |
+| `/chamados/:id` | Detalhe: mudar status, trocar o técnico, cancelar com motivo, comentários, histórico e tarefas |
 | `/tarefas` | Tarefas do técnico logado, por situação (pendentes, em andamento, atrasadas, concluídas). Só equipe técnica |
 | `/relatorios` | Relatórios: chamados por status, categoria e prioridade, carga dos técnicos e tarefas atrasadas. Só equipe técnica |
 | `/usuarios` | Cadastro de usuários e lista (**só administrador**; o link só aparece no menu para ele) |
 
-Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir), excluem chamados e criam ou movimentam tarefas. Chamados com comentários não podem ser excluídos, e só resolvem com todas as tarefas concluídas. Só o administrador cria usuários. A tela apenas esconde o que o perfil não pode fazer: quem garante as regras é a API, que responde 403 ou 409.
+Regras na tela: só técnicos e administradores mudam o status (`aberto → em_andamento → resolvido → fechado`, com opção de reabrir), trocam o técnico e criam ou movimentam tarefas. Excluir é cancelar: a equipe cancela chamados abertos ou em andamento, e o solicitante só o próprio chamado aberto; o registro e o histórico ficam. O chamado só resolve com todas as tarefas concluídas. Só o administrador cria usuários. A tela apenas esconde o que o perfil não pode fazer: quem garante as regras é a API, que responde 403 ou 409.
 
 ## Estrutura
 
@@ -59,17 +59,18 @@ src/
 | Método | Rota | Uso |
 |---|---|---|
 | POST | `/api/login` | Login |
-| GET | `/api/tickets` | Lista (já vem com nome do solicitante e da categoria) |
-| GET | `/api/tickets/<id>` | Detalhe (com nomes do solicitante, do técnico e da categoria) |
+| GET | `/api/tickets` | Lista com filtros e ordem (já vem com os nomes de solicitante, categoria, local e técnico) |
+| GET | `/api/tickets/<id>` | Detalhe (com nomes do solicitante, do técnico, da categoria e do local) |
 | POST | `/api/tickets` | Abrir chamado |
 | PUT | `/api/tickets/<id>` | Mudar status ou técnico (envia só o campo que muda) |
-| DELETE | `/api/tickets/<id>` | Excluir |
+| DELETE | `/api/tickets/<id>` | Cancelar (exclusão lógica), com motivo |
+| GET | `/api/tickets/<id>/history` | Histórico de status |
 | GET / POST | `/api/tickets/<id>/comments` | Comentários |
 | GET / POST | `/api/tickets/<id>/tasks` | Tarefas do chamado |
 | GET | `/api/tasks?responsavel_id=` | Minhas tarefas |
 | PUT | `/api/tasks/<id>` | Iniciar e concluir tarefa |
 | GET | `/api/reports/summary` e `/api/reports/overdue-tasks` | Tela de relatórios |
-| GET | `/api/categories` | Categorias |
+| GET | `/api/categories` e `/api/locations` | Categorias e locais |
 | GET | `/api/users/technicians` | Nomes da equipe técnica (para perfis que não são admin) |
 | GET / POST | `/api/users` | Listar e cadastrar usuários (só admin) |
 
