@@ -117,6 +117,8 @@ const nomeDe = (lista, id) => achar(lista, id)?.nome ?? "—";
 const chamadoCancelado = (chamadoId) => achar(banco.chamados, chamadoId)?.status === "cancelado";
 const estaAtrasada = (t) => t.status !== "concluida" && t.prazo < hojeMaisDias(0) && !chamadoCancelado(t.chamado_id);
 
+const comChamado = (t) => ({ ...t, chamado_status: achar(banco.chamados, t.chamado_id)?.status });
+
 function registrarHistorico(chamadoId, usuarioId, anterior, novo, motivo = null) {
   banco.historico.push({
     id: banco.proximo.historico++,
@@ -318,7 +320,7 @@ export const mockApi = {
 
   // ---------- tarefas ----------
   listTarefasDoChamado(chamadoId) {
-    return esperar(banco.tarefas.filter((t) => t.chamado_id === Number(chamadoId)));
+    return esperar(banco.tarefas.filter((t) => t.chamado_id === Number(chamadoId)).map(comChamado));
   },
 
   createTarefa(chamadoId, dados) {
@@ -350,7 +352,7 @@ export const mockApi = {
     if (filtros.chamado_id) lista = lista.filter((t) => t.chamado_id === Number(filtros.chamado_id));
     if (filtros.status) lista = lista.filter((t) => t.status === filtros.status);
     if (filtros.atrasadas) lista = lista.filter(estaAtrasada);
-    return esperar(lista);
+    return esperar(lista.map(comChamado));
   },
 
   deleteTarefa(id) {
@@ -371,7 +373,7 @@ export const mockApi = {
       chamados_por_categoria: Object.fromEntries(
         banco.categorias.map((cat) => [cat.nome, banco.chamados.filter((c) => c.categoria_id === cat.id).length]),
       ),
-      tarefas_por_status: contar(banco.tarefas, "status"),
+      tarefas_por_status: contar(banco.tarefas.filter((t) => !chamadoCancelado(t.chamado_id)), "status"),
       carga_por_tecnico: banco.usuarios
         .filter((u) => u.tipo === "tecnico" || u.tipo === "admin")
         .map((u) => {

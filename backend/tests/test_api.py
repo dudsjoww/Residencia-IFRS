@@ -48,6 +48,20 @@ def test_token_invalido_da_401(api):
     assert resposta.status_code == 401
 
 
+def test_login_com_dados_estranhos_nao_derruba_a_api(api):
+    for corpo in (["lista"], {"email": ["a"], "senha": "x"}, {"email": "ana@teste.com", "senha": 123}):
+        assert api.post("/api/login", corpo).status_code == 400
+    longa = {"email": "ana@teste.com", "senha": "x" * 100}
+    assert api.post("/api/login", longa).status_code == 401
+
+
+def test_corpo_que_nao_e_objeto_da_400(api):
+    chamado_id = api.novo_chamado("maria")
+    assert api.post("/api/tickets", ["lista"], "maria").status_code == 400
+    assert api.post("/api/users", ["lista"], "admin").status_code == 400
+    assert api.post(f"/api/tickets/{chamado_id}/comments", ["lista"], "maria").status_code == 400
+
+
 def test_rota_inexistente_devolve_json_404(api):
     resposta = api.get("/api/nao-existe")
     assert resposta.status_code == 404
@@ -92,6 +106,19 @@ def test_cadastro_valida_campos(api):
     assert api.post("/api/tickets", sem_local, "maria").status_code == 400
     assert api.post("/api/tickets", {**base, "local_id": 999}, "maria").status_code == 400
     assert api.post("/api/tickets", base, "maria").status_code == 201
+
+
+def test_titulo_longo_demais_da_400(api):
+    chamado_id = api.novo_chamado("maria", titulo="x" * 150)
+    assert api.put(f"/api/tickets/{chamado_id}", {"titulo": "x" * 151}, "maria").status_code == 400
+    corpo = {"titulo": "x" * 151, "descricao": "d", "categoria_id": 1, "local_id": 1}
+    assert api.post("/api/tickets", corpo, "maria").status_code == 400
+
+
+def test_id_fora_do_limite_do_banco_da_400(api):
+    corpo = {"titulo": "t", "descricao": "d", "categoria_id": 99999999999, "local_id": 1}
+    assert api.post("/api/tickets", corpo, "maria").status_code == 400
+    assert api.get("/api/tickets/99999999999", "maria").status_code == 404
 
 
 def test_chamado_inexistente_da_404(api):
@@ -548,13 +575,28 @@ def test_relatorios_so_para_equipe_tecnica(api):
 
 def test_so_admin_lista_e_cria_usuarios(api):
     assert api.get("/api/users", "tecnico").status_code == 403
-    novo = {"nome": "Novo", "email": "novo@teste.com", "senha": "123456", "tipo": "tecnico"}
+    novo = {"nome": "Novo", "email": "novo@teste.com", "senha": "12345678", "tipo": "tecnico"}
     assert api.post("/api/users", novo, "tecnico").status_code == 403
     assert api.post("/api/users", novo, "admin").status_code == 201
 
 
+def test_cadastro_de_usuario_valida_os_campos(api):
+    valido = {"nome": "Novo", "email": "novo@teste.com", "senha": "12345678"}
+    for mudanca in (
+        {"nome": "   "},
+        {"nome": "N" * 101},
+        {"email": "sem-arroba"},
+        {"senha": "1234567"},      # menos de 8
+        {"senha": "x" * 73},       # limite do bcrypt
+        {"senha": 12345678},       # nao e texto
+        {"tipo": "gerente"},
+    ):
+        resposta = api.post("/api/users", {**valido, **mudanca}, "admin")
+        assert resposta.status_code == 400, mudanca
+
+
 def test_email_repetido_da_409(api):
-    repetido = {"nome": "Outra Maria", "email": "maria@teste.com", "senha": "123456"}
+    repetido = {"nome": "Outra Maria", "email": "maria@teste.com", "senha": "12345678"}
     assert api.post("/api/users", repetido, "admin").status_code == 409
 
 
@@ -563,3 +605,18 @@ def test_lista_de_tecnicos_para_qualquer_logado(api):
     assert {t["tipo"] for t in tecnicos} == {"tecnico", "admin"}
     assert len(tecnicos) == 3
     assert "email" not in tecnicos[0]
+
+
+def test_tarefas_de_chamado_cancelado_saem_do_relatorio(api):
+    chamado_id = api.novo_chamado("maria")
+    api.nova_tarefa(chamado_id, prazo="2020-01-01", responsavel_id=api.ids["tecnico"])
+    assert api.get("/api/reports/summary", "tecnico").get_json()["tarefas_por_status"] == {"pendente": 1}
+
+    api.delete(f"/api/tickets/{chamado_id}", "tecnico")
+    resumo = api.get("/api/reports/summary", "tecnico").get_json()
+    assert resumo["tarefas_por_status"] == {}
+
+    # A tarefa continua registrada, marcada como de um chamado cancelado.
+    tarefa = api.get(f"/api/tickets/{chamado_id}/tasks", "tecnico").get_json()[0]
+    assert tarefa["chamado_status"] == "cancelado"
+    assert tarefa["atrasada"] is False

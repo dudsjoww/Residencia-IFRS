@@ -66,6 +66,8 @@ export default function ChamadoDetalhe() {
   const nomeTecnico = c.tecnico_id ? (c.tecnico_nome ?? nomeUsuario(c.tecnico_id)) : null;
   const listaHistorico = historico.dados ?? [];
   const finalizado = c.status === "fechado" || c.status === "cancelado";
+  // Num chamado cancelado as tarefas ficam só como registro.
+  const moveTarefas = atende && c.status !== "cancelado";
   // A equipe técnica cancela qualquer chamado aberto ou em andamento; o
   // solicitante cancela o próprio chamado enquanto ninguém começou a atender.
   const podeCancelar =
@@ -319,7 +321,7 @@ export default function ChamadoDetalhe() {
                     <th>Responsável</th>
                     <th>Prazo</th>
                     <th>Status</th>
-                    {atende && <th>Ação</th>}
+                    {moveTarefas && <th>Ação</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -331,7 +333,7 @@ export default function ChamadoDetalhe() {
                       <td>
                         <StatusTarefa status={t.status} /> {tarefaAtrasada(t) && <Atrasada />}
                       </td>
-                      {atende && (
+                      {moveTarefas && (
                         <td>
                           {t.status === "pendente" && (
                             <button type="button" className="btn btn--pequeno" disabled={ocupado} onClick={() => iniciarTarefa(t)}>

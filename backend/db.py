@@ -606,7 +606,8 @@ def contar_tarefas_pendentes(chamado_id):
 
 # Colunas devolvidas para cada tarefa, sempre nesta ordem:
 # 0 id, 1 chamado_id, 2 titulo do chamado, 3 descricao, 4 responsavel_id,
-# 5 nome do responsavel, 6 prazo, 7 status, 8 data_criacao, 9 atrasada
+# 5 nome do responsavel, 6 prazo, 7 status, 8 data_criacao, 9 atrasada,
+# 10 status do chamado
 SELECT_TAREFA = """
     SELECT
         t.id,
@@ -619,7 +620,8 @@ SELECT_TAREFA = """
         t.status,
         t.data_criacao,
         (t.status <> 'concluida' AND t.prazo < CURRENT_DATE
-            AND c.status <> 'cancelado') AS atrasada
+            AND c.status <> 'cancelado') AS atrasada,
+        c.status
     FROM tarefas t
     JOIN chamados c ON c.id = t.chamado_id
     LEFT JOIN usuarios u ON u.id = t.responsavel_id
@@ -735,10 +737,12 @@ def relatorio_chamados_por_categoria():
 
 def relatorio_tarefas_por_status():
     return consultar("""
-        SELECT status, COUNT(*)
-        FROM tarefas
-        GROUP BY status
-        ORDER BY status
+        SELECT t.status, COUNT(*)
+        FROM tarefas t
+        JOIN chamados c ON c.id = t.chamado_id
+        WHERE c.status <> 'cancelado'
+        GROUP BY t.status
+        ORDER BY t.status
     """)
 
 

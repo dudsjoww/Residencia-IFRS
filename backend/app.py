@@ -98,7 +98,7 @@ app = Flask(__name__)
 # Endereços do front que podem chamar a API, separados por vírgula.
 # Ex.: FRONTEND_URL=http://localhost:5173,https://chamados.vercel.app
 origens_permitidas = [
-    origem.strip()
+    origem.strip().rstrip("/")
     for origem in os.getenv(
         "FRONTEND_URL", "http://localhost:5173,http://localhost:5500"
     ).split(",")
@@ -154,14 +154,23 @@ def texto(valor):
     return valor.strip() if isinstance(valor, str) else ""
 
 
+def ler_corpo():
+    # JSON da requisicao. Corpo vazio, invalido ou que nao seja um objeto
+    # ({...}) vira {}, e cada rota responde 400 pelo campo que faltou.
+    dados = request.get_json(silent=True)
+    return dados if isinstance(dados, dict) else {}
+
+
 def ler_inteiro(valor):
     # Devolve o numero inteiro ou None se o valor nao for um inteiro valido.
     if isinstance(valor, bool):
         return None
     try:
-        return int(valor)
-    except (TypeError, ValueError):
+        numero = int(valor)
+    except (TypeError, ValueError, OverflowError):
         return None
+    # Fora do limite do INTEGER do PostgreSQL nao existe registro.
+    return numero if abs(numero) <= 2147483647 else None
 
 
 def ler_data(valor):
@@ -203,6 +212,7 @@ def tarefa_para_json(tarefa):
         "status": tarefa[7],
         "data_criacao": tarefa[8],
         "atrasada": tarefa[9],
+        "chamado_status": tarefa[10],
     }
 
 
@@ -215,6 +225,11 @@ def validar_responsavel(responsavel_id):
 @app.errorhandler(404)
 def rota_nao_encontrada(_erro):
     return erro("Rota nao encontrada", 404)
+
+
+@app.errorhandler(500)
+def erro_interno(_erro):
+    return erro("Erro interno na API", 500)
 
 
 @app.errorhandler(405)
@@ -301,7 +316,7 @@ def obter_chamado(ticket_id):
 @app.route("/api/tickets", methods=["POST"])
 @token_obrigatorio
 def cadastrar_chamado():
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     titulo = texto(dados.get("titulo"))
     descricao = texto(dados.get("descricao"))
@@ -311,6 +326,9 @@ def cadastrar_chamado():
 
     if not titulo:
         return erro("Campo obrigatorio: titulo", 400)
+
+    if len(titulo) > 150:
+        return erro("O titulo deve ter no maximo 150 caracteres", 400)
 
     if not descricao:
         return erro("Campo obrigatorio: descricao", 400)
@@ -347,12 +365,12 @@ def cadastrar_chamado():
 
 @app.route("/api/login", methods=["POST"])
 def login():
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
-    email = dados.get("email")
+    email = texto(dados.get("email"))
     senha = dados.get("senha")
 
-    if not email or not senha:
+    if not email or not senha or not isinstance(senha, str):
         return jsonify({"erro": "Email e senha sao obrigatorios"}), 400
 
     chave = os.getenv("JWT_SECRET_KEY")
@@ -363,7 +381,8 @@ def login():
     try:
         usuario = buscar_usuario_por_email(email)
 
-        if usuario is None:
+        # O bcrypt aceita ate 72 bytes: senha maior nunca e a cadastrada.
+        if usuario is None or len(senha.encode("utf-8")) > 72:
             return jsonify({"erro": "Email ou senha incorretos"}), 401
 
         senha_correta = bcrypt.checkpw(
@@ -403,7 +422,7 @@ def login():
 @token_obrigatorio
 def editar_chamado(ticket_id):
     # Aceita so os campos que mudaram; os outros continuam como estao.
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     try:
         atual = buscar_chamado(ticket_id)
@@ -429,10 +448,13 @@ def editar_chamado(ticket_id):
         if not titulo or not descricao:
             return erro("Titulo e descricao nao podem ficar vazios", 400)
 
+        if len(titulo) > 150:
+            return erro("O titulo deve ter no maximo 150 caracteres", 400)
+
         if prioridade not in PRIORIDADES:
             return erro("Prioridade invalida. Use: " + ", ".join(PRIORIDADES), 400)
 
-        if status not in TRANSICOES_CHAMADO:
+        if not isinstance(status, str) or status not in TRANSICOES_CHAMADO:
             return erro("Status invalido. Use: " + ", ".join(TRANSICOES_CHAMADO), 400)
 
         if categoria_id is None:
@@ -551,7 +573,7 @@ def remover_chamado(ticket_id):
     # Ele passa para "cancelado", com comentarios e tarefas preservados, e o
     # cancelamento fica no historico com quem cancelou, quando e o motivo.
     # Corpo opcional: {"motivo": "texto"}.
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
     motivo = texto(dados.get("motivo")) or None
 
     try:
@@ -625,7 +647,7 @@ def obter_historico(ticket_id):
 @app.route("/api/tickets/<int:ticket_id>/comments", methods=["POST"])
 @token_obrigatorio
 def cadastrar_comentario(ticket_id):
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     mensagem = texto(dados.get("mensagem"))
 
@@ -715,7 +737,7 @@ def obter_locais():
 @token_obrigatorio
 @tipo_obrigatorio("admin")
 def cadastrar_local():
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     nome = texto(dados.get("nome"))
     descricao = texto(dados.get("descricao")) or None
@@ -766,13 +788,25 @@ def obter_usuarios():
 @token_obrigatorio
 @tipo_obrigatorio("admin")
 def cadastrar_usuario():
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
-    campos = ["nome", "email", "senha"]
+    nome = texto(dados.get("nome"))
+    email = texto(dados.get("email"))
+    senha = dados.get("senha") if isinstance(dados.get("senha"), str) else ""
 
-    for campo in campos:
-        if not dados.get(campo):
-            return jsonify({"erro": f"Campo obrigatorio: {campo}"}), 400
+    for campo, valor in [("nome", nome), ("email", email), ("senha", senha)]:
+        if not valor:
+            return erro(f"Campo obrigatorio: {campo}", 400)
+
+    if len(nome) > 100:
+        return erro("O nome deve ter no maximo 100 caracteres", 400)
+
+    if "@" not in email or len(email) > 150:
+        return erro("Informe um email valido", 400)
+
+    # Mesma regra da tela e do criar_admin.py. O limite de 72 bytes e do bcrypt.
+    if len(senha) < 8 or len(senha.encode("utf-8")) > 72:
+        return erro("A senha deve ter de 8 a 72 caracteres", 400)
 
     tipo = dados.get("tipo", "usuario")
 
@@ -780,7 +814,7 @@ def cadastrar_usuario():
         return jsonify({"erro": "Tipo de usuario invalido"}), 400
 
     try:
-        usuario_id = criar_usuario(dados["nome"], dados["email"], dados["senha"], tipo)
+        usuario_id = criar_usuario(nome, email, senha, tipo)
 
         return jsonify(
             {"mensagem": "Usuario cadastrado com sucesso", "id": usuario_id}
@@ -833,7 +867,7 @@ def obter_tarefas_do_chamado(ticket_id):
 @token_obrigatorio
 @tipo_obrigatorio("tecnico", "admin")
 def cadastrar_tarefa(ticket_id):
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     try:
         chamado = buscar_chamado(ticket_id)
@@ -936,7 +970,7 @@ def obter_tarefa(task_id):
 @tipo_obrigatorio("tecnico", "admin")
 def editar_tarefa(task_id):
     # Aceita so os campos que mudaram: descricao, prazo, responsavel_id, status.
-    dados = request.get_json(silent=True) or {}
+    dados = ler_corpo()
 
     try:
         atual = buscar_tarefa(task_id)
@@ -971,7 +1005,7 @@ def editar_tarefa(task_id):
 
         status = dados.get("status", atual["status"])
 
-        if status not in TRANSICOES_TAREFA:
+        if not isinstance(status, str) or status not in TRANSICOES_TAREFA:
             return erro("Status invalido. Use: " + ", ".join(TRANSICOES_TAREFA), 400)
 
         if status != atual["status"]:

@@ -62,7 +62,8 @@ export default function MinhasTarefas() {
   }
 
   const chamadoPorId = Object.fromEntries((chamados.dados ?? []).map((c) => [c.id, c]));
-  const minhas = tarefas.dados ?? [];
+  // Tarefas de chamados cancelados não podem mais ser feitas: saem da lista.
+  const minhas = (tarefas.dados ?? []).filter((t) => t.chamado_status !== "cancelado");
   const contagem = Object.fromEntries(ABAS.map((a) => [a.id, minhas.filter((t) => abaDaTarefa(t) === a.id).length]));
   const visiveis = minhas.filter((t) => abaDaTarefa(t) === aba).sort((a, b) => a.prazo.localeCompare(b.prazo));
 

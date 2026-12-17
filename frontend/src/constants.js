@@ -72,6 +72,7 @@ export function formatarData(valor) {
   return Number.isNaN(data.getTime()) ? "—" : data.toLocaleDateString("pt-BR");
 }
 
+// Tarefa de chamado cancelado não conta como atrasada (mesma regra da API).
 export function tarefaAtrasada(tarefa) {
-  return tarefa.status !== "concluida" && tarefa.prazo < hojeISO();
+  return tarefa.status !== "concluida" && tarefa.chamado_status !== "cancelado" && tarefa.prazo < hojeISO();
 }

@@ -671,6 +671,9 @@ legend {
   max-width: 24rem;
   overflow-wrap: break-word;
 }
+.tabela--chamados td {
+  max-width: 17rem;
+}
 
 /* ---------- cancelamento e histórico ---------- */
 .link--perigo {
@@ -722,7 +725,7 @@ legend {
   content: "";
   position: absolute;
   left: -1.4rem;
-  top: 0.9rem;
+  top: calc(0.45rem + 9px);
   bottom: -0.6rem;
   width: 0.7rem;
   background: var(--fundo);
@@ -755,6 +758,45 @@ legend {
   /* No celular a lista mostra só o essencial, sem rolar de lado. */
   .tabela--chamados .col-opcional {
     display: none;
+  }
+  /* Cada chamado vira um bloco: título em cima; prioridade, status e local embaixo. */
+  .tabela--chamados,
+  .tabela--chamados tbody {
+    display: block;
+  }
+  .tabela--chamados thead {
+    display: none;
+  }
+  .tabela--chamados tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.5rem;
+    padding: 0.8rem;
+    border-bottom: 1px solid var(--borda-suave);
+  }
+  .tabela--chamados tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .tabela--chamados td {
+    max-width: none;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .tabela--chamados td:nth-child(1)::before {
+    content: "#";
+  }
+  .tabela--chamados td:nth-child(2) {
+    flex: 1 1 calc(100% - 4rem);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabela--chamados td:nth-child(3) {
+    order: 1;
+    margin-left: auto;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
   }
   .grade-detalhe,
   .formulario__linha,
