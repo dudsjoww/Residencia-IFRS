@@ -33,13 +33,12 @@ export default function Login() {
   return (
     <main className="tela-login">
       <aside className="login__lado">
-        <img src="/prumo-logo-negativo.svg" alt="Prumo" width="196" height="56" />
-        <p>Chamados de manutenção, do pedido à solução.</p>
+        
       </aside>
       <form className="cartao login" onSubmit={enviar} noValidate>
         <img className="login__logo" src="/prumo-logo.svg" alt="Prumo" width="164" height="40" />
         <h1>Entrar</h1>
-        <p className="dica">Use o e-mail e a senha cadastrados pelo administrador.</p>
+        <p className="dica">Use o e-mail e a senha cadastrados pelo <b>administrador</b>.</p>
         <label>
           E-mail
           <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} {...(erro ? { "aria-invalid": true, "aria-describedby": "erro-login" } : {})} />
@@ -52,7 +51,6 @@ export default function Login() {
         <button type="submit" className="btn btn--primario" disabled={enviando} aria-busy={enviando}>
           {enviando ? "Entrando…" : "Entrar"}
         </button>
-        <p className="dica">O primeiro acesso do dia pode levar até um minuto.</p>
       </form>
     </main>
   );

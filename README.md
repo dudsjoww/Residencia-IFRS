@@ -58,6 +58,7 @@ flowchart LR
 | [`docs/Wireframe UI - Sistema de Chamados.png`](docs/Wireframe%20UI%20-%20Sistema%20de%20Chamados.png) | Wireframes das telas |
 | [`docs/Whiteboard UI - Sistema de Chamados.png`](docs/Whiteboard%20UI%20-%20Sistema%20de%20Chamados.png) | Esboço do fluxo entre as telas |
 | [`docs/Diagrama de Casos de Uso - Sistema de Chamados.png`](docs/Diagrama%20de%20Casos%20de%20Uso%20-%20Sistema%20de%20Chamados.png) | Diagrama de casos de uso |
+| [`docs/Diagrama ER - Sistema de Chamados.png`](docs/Diagrama%20ER%20-%20Sistema%20de%20Chamados.png) | Diagrama entidade-relacionamento do banco |
 
 ## Rotas da API
 
