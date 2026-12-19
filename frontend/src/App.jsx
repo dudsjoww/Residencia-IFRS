@@ -1,5 +1,6 @@
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
+import Cadastros from "./pages/Cadastros.jsx";
 import ChamadoDetalhe from "./pages/ChamadoDetalhe.jsx";
 import ChamadoNovo from "./pages/ChamadoNovo.jsx";
 import ChamadosList from "./pages/ChamadosList.jsx";
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="chamados/:id" element={<ChamadoDetalhe />} />
         <Route path="tarefas" element={<MinhasTarefas />} />
         <Route path="relatorios" element={<Relatorios />} />
+        <Route path="cadastros" element={<Cadastros />} />
         <Route path="usuarios" element={<Usuarios />} />
         <Route path="*" element={<NaoEncontrado />} />
       </Route>

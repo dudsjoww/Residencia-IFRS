@@ -118,6 +118,13 @@ export const realApi = {
     (await request(`/tickets/${id}`, { method: "DELETE", body: motivo ? { motivo } : undefined })).chamado,
   listHistorico: async (id) => (await request(`/tickets/${id}/history`)).map(normalizarHistorico),
   listLocais: () => request("/locations"),
+  // Cadastros (só administrador): locais e categorias.
+  createLocal: (dados) => request("/locations", { method: "POST", body: dados }),
+  updateLocal: (id, dados) => request(`/locations/${id}`, { method: "PUT", body: dados }),
+  deleteLocal: (id) => request(`/locations/${id}`, { method: "DELETE" }),
+  createCategoria: (dados) => request("/categories", { method: "POST", body: dados }),
+  updateCategoria: (id, dados) => request(`/categories/${id}`, { method: "PUT", body: dados }),
+  deleteCategoria: (id) => request(`/categories/${id}`, { method: "DELETE" }),
 
   listComentarios: async (id) => (await request(`/tickets/${id}/comments`)).map(normalizarComentario),
   createComentario: (id, dados) => request(`/tickets/${id}/comments`, { method: "POST", body: dados }),

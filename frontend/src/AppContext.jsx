@@ -98,6 +98,13 @@ export function AppProvider({ children }) {
     setUsuarios(await api.listUsuarios());
   }, []);
 
+  // Atualiza locais e categorias sem esconder a tela atual (usado na tela de cadastros).
+  const atualizarCadastros = useCallback(async () => {
+    const [listaCategorias, listaLocais] = await Promise.all([api.listCategorias(), api.listLocais()]);
+    setCategorias(listaCategorias);
+    setLocais(listaLocais);
+  }, []);
+
   const usuarioAtual = modoDemonstracao
     ? usuarios.find((u) => u.id === usuarioDemoId) ?? usuarios[0] ?? null
     : sessao?.usuario ?? null;
@@ -132,9 +139,10 @@ export function AppProvider({ children }) {
       erro,
       recarregar: carregar,
       atualizarUsuarios,
+      atualizarCadastros,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [logado, categorias, locais, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios],
+    [logado, categorias, locais, usuarios, usuarioAtual, carregando, erro, carregar, entrar, sair, atualizarUsuarios, atualizarCadastros],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

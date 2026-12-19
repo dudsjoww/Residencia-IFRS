@@ -168,9 +168,11 @@ def listar_categorias():
 
     try:
         cursor.execute("""
-            SELECT id, nome, descricao
-            FROM categorias
-            ORDER BY id
+            SELECT cat.id, cat.nome, cat.descricao, COUNT(c.id)
+            FROM categorias cat
+            LEFT JOIN chamados c ON c.categoria_id = cat.id
+            GROUP BY cat.id, cat.nome, cat.descricao
+            ORDER BY cat.id
         """)
 
         return cursor.fetchall()
@@ -776,10 +778,13 @@ def relatorio_carga_por_tecnico():
 # ---------------------------------------------------------------------------
 
 def listar_locais():
+    # total_chamados mostra na tela de cadastros quais locais estao em uso.
     return consultar("""
-        SELECT id, nome, descricao
-        FROM locais
-        ORDER BY nome
+        SELECT l.id, l.nome, l.descricao, COUNT(c.id)
+        FROM locais l
+        LEFT JOIN chamados c ON c.local_id = l.id
+        GROUP BY l.id, l.nome, l.descricao
+        ORDER BY l.nome
     """)
 
 
@@ -789,6 +794,27 @@ def criar_local(nome, descricao):
         VALUES (%s, %s)
         RETURNING id
     """, (nome, descricao))[0]
+
+
+def atualizar_local(local_id, nome, descricao):
+    resultado = executar("""
+        UPDATE locais
+        SET nome = %s, descricao = %s
+        WHERE id = %s
+        RETURNING id
+    """, (nome, descricao, local_id))
+
+    return resultado is not None
+
+
+def excluir_local(local_id):
+    resultado = executar("""
+        DELETE FROM locais
+        WHERE id = %s
+        RETURNING id
+    """, (local_id,))
+
+    return resultado is not None
 
 
 # ---------------------------------------------------------------------------

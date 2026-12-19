@@ -131,6 +131,56 @@ function registrarHistorico(chamadoId, usuarioId, anterior, novo, motivo = null)
   });
 }
 
+const ehAdmin = (solicitante) => solicitante?.tipo === "admin";
+const SEM_PERMISSAO = "Voce nao tem permissao para esta operacao";
+
+function validarCadastro(tabela, dados, maximo, idAtual = null) {
+  const nome = dados.nome?.trim();
+  if (!nome || nome.length > maximo) return `Campo obrigatorio: nome (ate ${maximo} caracteres)`;
+  if (banco[tabela].some((x) => x.id !== idAtual && x.nome.toLowerCase() === nome.toLowerCase())) {
+    return "Ja existe um item com este nome";
+  }
+  return null;
+}
+
+function cadastroCriar(tabela, dados, solicitante, maximo, rotulo) {
+  if (!ehAdmin(solicitante)) return falhar(SEM_PERMISSAO, 403);
+  const problema = validarCadastro(tabela, dados, maximo);
+  if (problema) return falhar(problema.replace("item", rotulo), problema.startsWith("Ja") ? 409 : 400);
+  const novo = {
+    id: Math.max(0, ...banco[tabela].map((x) => x.id)) + 1,
+    nome: dados.nome.trim(),
+    descricao: dados.descricao?.trim() || null,
+  };
+  banco[tabela].push(novo);
+  salvar();
+  return esperar({ id: novo.id });
+}
+
+function cadastroEditar(tabela, id, dados, solicitante, maximo, rotulo) {
+  if (!ehAdmin(solicitante)) return falhar(SEM_PERMISSAO, 403);
+  const item = achar(banco[tabela], id);
+  if (!item) return falhar(`${rotulo} nao encontrado`, 404);
+  const problema = validarCadastro(tabela, dados, maximo, item.id);
+  if (problema) return falhar(problema.replace("item", rotulo), problema.startsWith("Ja") ? 409 : 400);
+  item.nome = dados.nome.trim();
+  item.descricao = dados.descricao?.trim() || null;
+  salvar();
+  return esperar({ mensagem: "Atualizado com sucesso" });
+}
+
+function cadastroExcluir(tabela, campo, id, solicitante, rotulo) {
+  if (!ehAdmin(solicitante)) return falhar(SEM_PERMISSAO, 403);
+  const item = achar(banco[tabela], id);
+  if (!item) return falhar(`${rotulo} nao encontrado`, 404);
+  if (banco.chamados.some((c) => c[campo] === item.id)) {
+    return falhar(`Este ${rotulo} ja tem chamados e nao pode ser excluido`, 409);
+  }
+  banco[tabela] = banco[tabela].filter((x) => x.id !== item.id);
+  salvar();
+  return esperar({ mensagem: "Excluido com sucesso" });
+}
+
 export const mockApi = {
   recursos: { login: false, tarefas: true },
 
@@ -172,8 +222,21 @@ export const mockApi = {
   },
 
   listLocais() {
-    return esperar([...banco.locais].sort((a, b) => a.nome.localeCompare(b.nome)));
+    const lista = banco.locais
+      .map((l) => ({ ...l, total_chamados: banco.chamados.filter((c) => c.local_id === l.id).length }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
+    return esperar(lista);
   },
+
+  // Cadastros de locais e categorias: mesmas regras da API (só admin, nome único,
+  // item com chamados não é excluído).
+  createLocal: (dados, solicitante) => cadastroCriar("locais", dados, solicitante, 100, "local"),
+  updateLocal: (id, dados, solicitante) => cadastroEditar("locais", id, dados, solicitante, 100, "local"),
+  deleteLocal: (id, solicitante) => cadastroExcluir("locais", "local_id", id, solicitante, "local"),
+  createCategoria: (dados, solicitante) => cadastroCriar("categorias", dados, solicitante, 80, "categoria"),
+  updateCategoria: (id, dados, solicitante) =>
+    cadastroEditar("categorias", id, dados, solicitante, 80, "categoria"),
+  deleteCategoria: (id, solicitante) => cadastroExcluir("categorias", "categoria_id", id, solicitante, "categoria"),
 
   listHistorico(chamadoId) {
     const lista = banco.historico
@@ -289,7 +352,12 @@ export const mockApi = {
   },
 
   listCategorias() {
-    return esperar(banco.categorias);
+    return esperar(
+      banco.categorias.map((c) => ({
+        ...c,
+        total_chamados: banco.chamados.filter((x) => x.categoria_id === c.id).length,
+      })),
+    );
   },
 
   listUsuarios() {

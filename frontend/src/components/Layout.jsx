@@ -39,6 +39,7 @@ export default function Layout() {
             <NavLink to="/chamados">Chamados</NavLink>
             {recursos.tarefas && podeAtender(usuarioAtual) && <NavLink to="/tarefas">Tarefas</NavLink>}
             {podeAtender(usuarioAtual) && <NavLink to="/relatorios">Relatórios</NavLink>}
+            {usuarioAtual?.tipo === "admin" && <NavLink to="/cadastros">Cadastros</NavLink>}
             {usuarioAtual?.tipo === "admin" && <NavLink to="/usuarios">Usuários</NavLink>}
           </nav>
 

@@ -20,6 +20,11 @@ from db import (
     listar_historico,
     listar_locais,
     criar_local,
+    atualizar_local,
+    excluir_local,
+    criar_categoria,
+    atualizar_categoria,
+    excluir_categoria,
     criar_comentario,
     listar_comentarios,
     listar_categorias,
@@ -710,7 +715,12 @@ def obter_categorias():
 
         for categoria in categorias:
             resultado.append(
-                {"id": categoria[0], "nome": categoria[1], "descricao": categoria[2]}
+                {
+                    "id": categoria[0],
+                    "nome": categoria[1],
+                    "descricao": categoria[2],
+                    "total_chamados": categoria[3],
+                }
             )
 
         return jsonify(resultado), 200
@@ -725,7 +735,10 @@ def obter_categorias():
 def obter_locais():
     try:
         return jsonify(
-            [{"id": l[0], "nome": l[1], "descricao": l[2]} for l in listar_locais()]
+            [
+                {"id": l[0], "nome": l[1], "descricao": l[2], "total_chamados": l[3]}
+                for l in listar_locais()
+            ]
         ), 200
 
     except Exception:
@@ -755,6 +768,121 @@ def cadastrar_local():
     except Exception:
         app.logger.exception("Erro ao cadastrar local")
         return erro("Nao foi possivel cadastrar o local", 500)
+
+
+@app.route("/api/locations/<int:location_id>", methods=["PUT"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def editar_local(location_id):
+    dados = ler_corpo()
+
+    nome = texto(dados.get("nome"))
+    descricao = texto(dados.get("descricao")) or None
+
+    if not nome or len(nome) > 100:
+        return erro("Campo obrigatorio: nome (ate 100 caracteres)", 400)
+
+    try:
+        if not atualizar_local(location_id, nome, descricao):
+            return erro("Local nao encontrado", 404)
+
+        return jsonify({"mensagem": "Local atualizado com sucesso"}), 200
+
+    except psycopg2.errors.UniqueViolation:
+        return erro("Ja existe um local com este nome", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao atualizar local")
+        return erro("Nao foi possivel atualizar o local", 500)
+
+
+@app.route("/api/locations/<int:location_id>", methods=["DELETE"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def remover_local(location_id):
+    try:
+        if not excluir_local(location_id):
+            return erro("Local nao encontrado", 404)
+
+        return jsonify({"mensagem": "Local excluido com sucesso"}), 200
+
+    except psycopg2.errors.ForeignKeyViolation:
+        # Ha chamados neste local: o historico deles nao pode perder o local.
+        return erro("Este local ja tem chamados e nao pode ser excluido", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao excluir local")
+        return erro("Nao foi possivel excluir o local", 500)
+
+
+@app.route("/api/categories", methods=["POST"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def cadastrar_categoria():
+    dados = ler_corpo()
+
+    nome = texto(dados.get("nome"))
+    descricao = texto(dados.get("descricao")) or None
+
+    if not nome or len(nome) > 80:
+        return erro("Campo obrigatorio: nome (ate 80 caracteres)", 400)
+
+    try:
+        categoria_id = criar_categoria(nome, descricao)
+        return jsonify(
+            {"mensagem": "Categoria cadastrada com sucesso", "id": categoria_id}
+        ), 201
+
+    except psycopg2.errors.UniqueViolation:
+        return erro("Ja existe uma categoria com este nome", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao cadastrar categoria")
+        return erro("Nao foi possivel cadastrar a categoria", 500)
+
+
+@app.route("/api/categories/<int:category_id>", methods=["PUT"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def editar_categoria(category_id):
+    dados = ler_corpo()
+
+    nome = texto(dados.get("nome"))
+    descricao = texto(dados.get("descricao")) or None
+
+    if not nome or len(nome) > 80:
+        return erro("Campo obrigatorio: nome (ate 80 caracteres)", 400)
+
+    try:
+        if not atualizar_categoria(category_id, nome, descricao):
+            return erro("Categoria nao encontrada", 404)
+
+        return jsonify({"mensagem": "Categoria atualizada com sucesso"}), 200
+
+    except psycopg2.errors.UniqueViolation:
+        return erro("Ja existe uma categoria com este nome", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao atualizar categoria")
+        return erro("Nao foi possivel atualizar a categoria", 500)
+
+
+@app.route("/api/categories/<int:category_id>", methods=["DELETE"])
+@token_obrigatorio
+@tipo_obrigatorio("admin")
+def remover_categoria(category_id):
+    try:
+        if not excluir_categoria(category_id):
+            return erro("Categoria nao encontrada", 404)
+
+        return jsonify({"mensagem": "Categoria excluida com sucesso"}), 200
+
+    except psycopg2.errors.ForeignKeyViolation:
+        return erro("Esta categoria ja tem chamados e nao pode ser excluida", 409)
+
+    except Exception:
+        app.logger.exception("Erro ao excluir categoria")
+        return erro("Nao foi possivel excluir a categoria", 500)
 
 
 @app.route("/api/users", methods=["GET"])

@@ -365,6 +365,66 @@ def test_lista_de_locais_e_cadastro_so_admin(api):
     assert api.post("/api/locations", {"nome": "Sala 204"}, "admin").status_code == 409
 
 
+def test_editar_e_excluir_local(api):
+    local_id = api.post("/api/locations", {"nome": "Sala 301"}, "admin").get_json()["id"]
+
+    # Só administrador altera os cadastros.
+    assert api.put(f"/api/locations/{local_id}", {"nome": "Sala 302"}, "tecnico").status_code == 403
+    assert api.delete(f"/api/locations/{local_id}", "maria").status_code == 403
+
+    assert api.put(f"/api/locations/{local_id}", {"nome": " "}, "admin").status_code == 400
+    assert api.put(f"/api/locations/{local_id}", {"nome": "Bloco A"}, "admin").status_code == 409
+    assert api.put("/api/locations/9999", {"nome": "X"}, "admin").status_code == 404
+
+    resposta = api.put(
+        f"/api/locations/{local_id}", {"nome": "Sala 302", "descricao": "Terceiro andar"}, "admin"
+    )
+    assert resposta.status_code == 200
+    locais = api.get("/api/locations", "maria").get_json()
+    editado = next(l for l in locais if l["id"] == local_id)
+    assert editado["nome"] == "Sala 302"
+    assert editado["descricao"] == "Terceiro andar"
+
+    assert api.delete(f"/api/locations/{local_id}", "admin").status_code == 200
+    assert api.delete(f"/api/locations/{local_id}", "admin").status_code == 404
+
+
+def test_local_com_chamados_nao_e_excluido(api):
+    api.novo_chamado("maria", local_id=1)
+
+    locais = api.get("/api/locations", "maria").get_json()
+    assert next(l for l in locais if l["id"] == 1)["total_chamados"] == 1
+
+    resposta = api.delete("/api/locations/1", "admin")
+    assert resposta.status_code == 409
+    assert "chamados" in resposta.get_json()["erro"]
+
+
+def test_cadastro_de_categorias_so_admin(api):
+    assert api.post("/api/categories", {"nome": "Limpeza"}, "tecnico").status_code == 403
+    assert api.post("/api/categories", {"nome": ""}, "admin").status_code == 400
+
+    resposta = api.post("/api/categories", {"nome": "Limpeza", "descricao": "Faxina"}, "admin")
+    assert resposta.status_code == 201
+    categoria_id = resposta.get_json()["id"]
+    assert api.post("/api/categories", {"nome": "Limpeza"}, "admin").status_code == 409
+
+    assert api.put(f"/api/categories/{categoria_id}", {"nome": "Limpeza geral"}, "admin").status_code == 200
+    assert api.put(f"/api/categories/{categoria_id}", {"nome": "Elétrica"}, "admin").status_code == 409
+    assert api.put("/api/categories/9999", {"nome": "X"}, "admin").status_code == 404
+
+    categorias = api.get("/api/categories", "maria").get_json()
+    assert "Limpeza geral" in [c["nome"] for c in categorias]
+
+    assert api.delete(f"/api/categories/{categoria_id}", "admin").status_code == 200
+    assert api.delete(f"/api/categories/{categoria_id}", "admin").status_code == 404
+
+
+def test_categoria_com_chamados_nao_e_excluida(api):
+    api.novo_chamado("maria", categoria_id=1)
+    assert api.delete("/api/categories/1", "admin").status_code == 409
+
+
 def test_editar_o_local_do_chamado(api):
     chamado_id = api.novo_chamado("maria")
     assert api.put(f"/api/tickets/{chamado_id}", {"local_id": 3}, "maria").status_code == 200

@@ -1280,3 +1280,23 @@ textarea:hover:not(:disabled) {
     transform: none;
   }
 }
+
+/* Cadastros (locais e categorias) */
+.tabela--cadastro .cadastro__acoes {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.linha--editando td {
+  background: var(--borda-suave);
+}
+.formulario h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+@media (max-width: 720px) {
+  .tabela--cadastro .col-opcional {
+    display: none;
+  }
+}
